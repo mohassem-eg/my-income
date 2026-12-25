@@ -1,7 +1,7 @@
 /* My Income — service worker.
    Caches the app shell so it opens without a network. It never caches API responses:
    the numbers always come from the server, so an old total is never shown as current. */
-var VERSION = 'my-income-1.0.0';
+var VERSION = 'my-income-1.1.0';
 var SHELL = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ var SHELL = [
   './db.js',
   './views.js',
   './views2.js',
+  './views3.js',
   './app.js',
   './vendor/supabase.js',
   './vendor/fonts/cairo.css',

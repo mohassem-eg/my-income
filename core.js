@@ -353,6 +353,113 @@
     });
   }
 
+  /* ---------- the month sheet ----------
+     The month screen is one numbered list: a line per amount the user types.
+     Every line maps to an ordinary income entry, so the totals, the chart and the
+     CSV never learn about it. Nothing is carried over from another month. */
+
+  /* Which lines a source offers. Single-line sources take one amount; Operations
+     and Rent split into the lines the document names. */
+  var SHEET_LINES = {
+    'Operations': ['Operation income', 'Administration fees'],
+    'Rent': ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)']
+  };
+
+  function linesForSource(source) {
+    return SHEET_LINES[source.name] || [null];
+  }
+
+  /* An entry belongs to a line when the source matches and, for a split source,
+     the detail matches. A single-line source takes the month's only entry. */
+  function matchEntry(entries, source, label) {
+    var mine = (entries || []).filter(function (e) {
+      return String(e.source_id) === String(source.id);
+    });
+    if (!mine.length) return null;
+    if (label === null) {
+      /* one line: use the earliest entry so an edited month keeps its history */
+      return mine.slice().sort(function (a, b) {
+        return String(dateOf(a) || '').localeCompare(String(dateOf(b) || ''));
+      })[0];
+    }
+    var hit = mine.filter(function (e) {
+      return String(e.detail || '').trim().toLowerCase() === String(label).trim().toLowerCase();
+    })[0];
+    return hit || null;
+  }
+
+  function buildSheet(sources, entries, year, month) {
+    var inMonth = filterEntries(entries, sources, { year: year, month: month });
+    var used = {};
+    var blocks = (sources || []).map(function (src, i) {
+      var labels = linesForSource(src);
+      var lines = labels.map(function (label, j) {
+        var match = matchEntry(inMonth, src, label);
+        if (match) used[String(match.id)] = true;
+        return {
+          key: String(src.id) + '|' + (label === null ? '' : label),
+          label: label,
+          sourceId: src.id,
+          entryId: match ? match.id : null,
+          amount: match ? round2(num(match.amount)) : null,
+          entryDate: match ? dateOf(match) : null
+        };
+      });
+      var total = lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+      return {
+        number: i + 1,
+        source: src,
+        split: labels.length > 1,
+        lines: lines,
+        total: round2(total),
+        hasAny: lines.some(function (l) { return l.amount !== null; })
+      };
+    });
+
+    /* anything in the month that the sheet does not show stays visible, never lost */
+    var extras = inMonth.filter(function (e) { return !used[String(e.id)]; });
+    var subtotal = round2(blocks.reduce(function (a, b) {
+      return a + b.lines.reduce(function (x, l) { return x + (l.amount || 0); }, 0);
+    }, 0));
+
+    return { year: +year, month: +month, blocks: blocks, extras: extras, subtotal: subtotal };
+  }
+
+  /* What the sheet would do if saved: which lines change, and what that means. */
+  /* A line that is not in `values` was never touched and keeps its amount.
+     A line present but empty was cleared by the user and becomes a delete. */
+  function sheetValueOf(line, values) {
+    if (!values || !Object.prototype.hasOwnProperty.call(values, line.key)) {
+      return { untouched: true, typed: line.amount };
+    }
+    var raw = values[line.key];
+    if (raw === null || String(raw).trim() === '') return { untouched: false, typed: null };
+    return { untouched: false, typed: parseAmount(raw) };
+  }
+
+  function sheetPlan(sheet, values) {
+    var ops = [];
+    var total = 0;
+    (sheet.blocks || []).forEach(function (b) {
+      b.lines.forEach(function (l) {
+        var v = sheetValueOf(l, values);
+        total += v.typed || 0;
+        if (v.untouched) return;
+        var had = l.amount;
+        if (v.typed === null && had === null) return;
+        if (v.typed === null && had !== null) { ops.push({ kind: 'delete', line: l }); return; }
+        if (v.typed !== null && had === null) { ops.push({ kind: 'insert', line: l, amount: v.typed }); return; }
+        if (v.typed !== null && had !== null && round2(v.typed) !== round2(had)) {
+          ops.push({ kind: 'update', line: l, amount: v.typed });
+        }
+      });
+    });
+    return { ops: ops, total: round2(total),
+      inserts: ops.filter(function (o) { return o.kind === 'insert'; }).length,
+      updates: ops.filter(function (o) { return o.kind === 'update'; }).length,
+      deletes: ops.filter(function (o) { return o.kind === 'delete'; }).length };
+  }
+
   /* ---------- months log ---------- */
   function yearsWithData(entries) {
     var set = {};
@@ -505,6 +612,10 @@
     filterEntries: filterEntries,
     yearsWithData: yearsWithData,
     monthLog: monthLog,
+    SHEET_LINES: SHEET_LINES,
+    linesForSource: linesForSource,
+    buildSheet: buildSheet,
+    sheetPlan: sheetPlan,
     expenseOf: expenseOf,
     expenseMonths: expenseMonths,
     expenseStats: expenseStats,

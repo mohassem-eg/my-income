@@ -1,0 +1,389 @@
+/* My Income — the screens his mockups settled on:
+   Home (year total, stats strip, month list), Monthly details, Reports, and the
+   month sheet where he types a whole month in one numbered list. */
+(function (root) {
+  'use strict';
+
+  var C = root.Core, U = root.UI, V = root.Views;
+  var esc = U.esc, fmt = U.fmt;
+
+  var ICONS = {
+    'Side Clinic': '🩺',
+    'Operations': '⚙️',
+    'Eman': '👩‍⚕️',
+    'Pharmacy': '💊',
+    'Government Salary': '🏛️',
+    'Rent': '🏠'
+  };
+
+  var DESCRIPTORS = {
+    'Side Clinic': 'دخل العيادة الجانبية',
+    'Operations': 'دخل العمليات',
+    'Eman': 'إيمان',
+    'Pharmacy': 'الصيدلية',
+    'Government Salary': 'الراتب الحكومي',
+    'Rent': 'الإيجارات'
+  };
+
+  function sunSvg(size) {
+    return '<svg class="sun" style="width:' + size + 'px;height:' + size + 'px" viewBox="0 0 64 64" aria-hidden="true">' +
+      '<g stroke="#FFC94A" stroke-width="3.2" stroke-linecap="round">' +
+      '<line x1="32" y1="2" x2="32" y2="10"/><line x1="32" y1="54" x2="32" y2="62"/>' +
+      '<line x1="2" y1="32" x2="10" y2="32"/><line x1="54" y1="32" x2="62" y2="32"/>' +
+      '<line x1="11" y1="11" x2="16.6" y2="16.6"/><line x1="47.4" y1="47.4" x2="53" y2="53"/>' +
+      '<line x1="11" y1="53" x2="16.6" y2="47.4"/><line x1="47.4" y1="16.6" x2="53" y2="11"/></g>' +
+      '<circle cx="32" cy="32" r="17" fill="#FFC94A"/>' +
+      '<circle cx="26.2" cy="29.6" r="2.3" fill="#0B0B0D"/><circle cx="37.8" cy="29.6" r="2.3" fill="#0B0B0D"/>' +
+      '<path d="M25.4 37.2 Q32 43.6 38.6 37.2" stroke="#0B0B0D" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  function markOf(S, year, month) {
+    return (S.marks || []).filter(function (m) { return +m.year === +year && +m.month === +month; })[0] || null;
+  }
+
+  function symsOf(S, year, month) {
+    var m = markOf(S, year, month);
+    return m && m.symbols ? m.symbols.join(' ') : '';
+  }
+
+  /* ============================================================ home */
+  function home(S) {
+    var st = C.stats(S.entries, S.year);
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(S.year) === -1) years.push(S.year);
+    years.sort(function (a, b) { return b - a; });
+    var idx = years.indexOf(S.year);
+    var prevYear = years[idx + 1];
+    var nextYear = idx > 0 ? years[idx - 1] : null;
+    var y = C.yearSummary(S.entries, S.expenses, S.year);
+    var log = C.monthLog(S.entries, S.sources, S.marks, S.year).filter(function (m) { return m.total !== null; });
+
+    var rows = log.length ? log.map(function (m) {
+      var syms = (m.symbols || []).join(' ');
+      return '<button type="button" class="mrow" data-action="open-month" data-month="' + m.month + '">' +
+        '<span class="mrow-ico">' + monthIcon() + '</span>' +
+        '<span class="mrow-main"><b>' + C.monthName(m.month) + ' ' + S.year + '</b>' +
+        (syms ? '<span class="mrow-sym">' + esc(syms) + '</span>' : '') + '</span>' +
+        '<span class="mrow-amt">' + fmt(m.total) + '</span>' +
+        '<svg class="mrow-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>' +
+        '</button>';
+    }).join('') : '<div class="empty" style="padding:18px"><p>لسه مفيش شهور مسجّلة في ' + S.year + '.</p></div>';
+
+    return '<section class="section">' +
+      '<div class="yr-bar">' +
+      '<button class="icon-btn sm" data-action="step-year" data-dir="-1" type="button" aria-label="السنة السابقة"' +
+      (prevYear ? '' : ' disabled') + '>' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
+      '<span class="yr-lbl">' + S.year + '</span>' +
+      '<button class="icon-btn sm" data-action="step-year" data-dir="1" type="button" aria-label="السنة التالية"' +
+      (nextYear ? '' : ' disabled') + '>' + chev('<path d="M15 6l-6 6 6 6"/>') + '</button>' +
+      '</div>' +
+
+      '<div class="hero-yellow fade-up">' +
+      '<div class="hy-top"><span>إجمالي دخل ' + S.year + '</span><span class="hy-coin">🪙</span></div>' +
+      '<div class="hy-amt" data-countup="' + st.yearTotal + '">0</div>' +
+      '<div class="hy-cur">جنيه مصري</div>' +
+      '<div class="hy-stats">' +
+      '<div><span>متوسط الشهر</span><b>' + (st.average === null ? '—' : fmt(st.average)) + '</b></div>' +
+      '<div><span>أعلى شهر</span><b>' + (st.highest ? fmt(st.highest.total) : '—') + '</b></div>' +
+      '<div><span>أقل شهر</span><b>' + (st.lowest ? fmt(st.lowest.total) : '—') + '</b></div>' +
+      '</div>' +
+      '</div>' +
+
+      '<div class="row between" style="margin:14px 2px 8px">' +
+      '<span class="small muted">' + (log.length ? log.length + ' شهر مسجّل' : 'لا توجد شهور مسجّلة') + '</span>' +
+      '<span class="small muted">' + (y.expense === null ? 'المصاريف: —' : 'المصاريف: ' + fmt(y.expense)) +
+      (y.net === null ? '' : ' · الادخار: ' + fmt(y.net)) + '</span>' +
+      '</div>' +
+      '<div class="mlist">' + rows + '</div>' +
+
+      '<button class="btn primary block add-month" data-action="open-sheet" type="button">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' +
+      ' إضافة دخل الشهر</button>' +
+      '</section>';
+  }
+
+  function chev(inner) {
+    return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  }
+
+  function monthIcon() {
+    return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  }
+
+  /* ============================================================ monthly details */
+  function monthDetails(S) {
+    var year = S.monthView.year, month = S.monthView.month;
+    var list = C.filterEntries(S.entries, S.sources, { year: year, month: month });
+    var total = C.sumAmounts(list);
+    var change = C.monthChange(S.entries, year, month);
+    var mark = markOf(S, year, month);
+    var syms = mark && mark.symbols ? mark.symbols.join(' ') : '';
+    var money = C.monthSummary(S.entries, S.expenses, year, month);
+
+    var cards = S.sources.map(function (src) {
+      var items = list.filter(function (e) { return String(e.source_id) === String(src.id); });
+      if (!items.length) return '';
+      var sum = C.round2(items.reduce(function (a, e) { return a + C.num(e.amount); }, 0));
+      var sub = items.length > 1 || items.some(function (e) { return e.detail || e.place; });
+      return '<div class="src-card2">' +
+        '<div class="sc2-head">' +
+        '<span class="sc2-ico" style="background:' + esc(src.color) + '22;border:1px solid ' + esc(src.color) + '55">' +
+        (ICONS[src.name] || '•') + '</span>' +
+        '<span class="sc2-name">' + esc(src.name) + '</span>' +
+        '<span class="sc2-amt">' + fmt(sum) + '</span>' +
+        '</div>' +
+        (sub ? '<div class="sc2-lines">' + items.map(function (e) {
+          return '<div class="sc2-line"><span>' + esc([e.detail, e.place].filter(Boolean).join(' · ') || 'سجل') + '</span>' +
+            '<b>' + fmt(e.amount) + '</b></div>';
+        }).join('') + '</div>' : '') +
+        '</div>';
+    }).join('');
+
+    return '<section class="section">' +
+      '<div class="row between" style="margin-bottom:10px">' +
+      '<button class="icon-btn" data-action="nav" data-view="dash" type="button" aria-label="رجوع">' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
+      '<h1 style="font-size:19px">' + C.monthName(month) + ' ' + year + (syms ? ' <span style="font-size:15px">' + esc(syms) + '</span>' : '') + '</h1>' +
+      '<button class="icon-btn" data-action="edit-marks" data-year="' + year + '" data-month="' + month + '" type="button" aria-label="تعديل">' +
+      '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+      '</div>' +
+
+      '<div class="hero-yellow fade-up" style="padding:16px 18px">' +
+      '<div class="hy-top"><span>إجمالي الدخل</span><span class="hy-coin">🪙</span></div>' +
+      '<div class="hy-amt" style="font-size:30px" data-countup="' + total + '">0</div>' +
+      '<div class="hy-cur">جنيه مصري</div>' +
+      '</div>' +
+
+      '<div class="mdet-rows">' +
+      '<div class="kv"><span>المصاريف</span><span>' + (money.expense === null ? '<span class="muted">لا يوجد رقم</span>' : fmt(money.expense) + ' ج.م') + '</span></div>' +
+      '<div class="kv"><span>الادخار</span><span>' + (money.net === null ? '<span class="muted">—</span>' : '<b class="green">' + fmt(money.net) + ' ج.م</b>') + '</span></div>' +
+      '<div class="kv"><span>مقارنة بالشهر اللي فات</span><span>' + U.deltaBadge(change) + '</span></div>' +
+      '</div>' +
+      '<button class="btn sm ghost block" data-action="edit-expense" data-year="' + year + '" data-month="' + month + '" type="button" style="margin:6px 0 14px">' +
+      (money.expense === null ? 'سجّل مصاريف الشهر' : 'عدّل مصاريف الشهر') + '</button>' +
+
+      (cards || '<div class="card"><div class="empty"><p>مفيش سجلات في الشهر ده.</p></div></div>') +
+
+      '<div class="notes-box">' +
+      '<div class="nb-title">ملاحظات الشهر</div>' +
+      '<div class="nb-body">' + (mark && mark.note ? esc(mark.note) : '<span class="muted">مفيش ملاحظة.</span>') +
+      (syms ? '<div class="nb-syms">' + esc(syms) + '</div>' : '') + '</div>' +
+      '</div>' +
+
+      '<div class="row" style="gap:10px;margin-top:12px">' +
+      '<button class="btn primary" style="flex:1" data-action="open-sheet" data-year="' + year + '" data-month="' + month + '" type="button">عدّل الشهر</button>' +
+      '<button class="btn" data-action="new-entry" data-year="' + year + '" data-month="' + month + '" type="button">سجل واحد</button>' +
+      '</div>' +
+      '<button class="btn ghost block" data-action="export-month" data-year="' + year + '" data-month="' + month + '" type="button" style="margin-top:8px">تصدير CSV للشهر</button>' +
+      '</section>';
+  }
+
+  /* ============================================================ reports */
+  function reports(S) {
+    var tab = S.reportTab || 'monthly';
+    var st = C.stats(S.entries, S.year);
+    var change = C.monthChange(S.entries, S.year, S.month);
+
+    var tabs = '<div class="seg" style="margin-bottom:14px">' +
+      [['monthly', 'شهري'], ['yearly', 'سنوي'], ['source', 'حسب المصدر']].map(function (t) {
+        return '<button type="button" class="' + (tab === t[0] ? 'on' : '') + '" data-action="report-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') + '</div>';
+
+    var body = '';
+    if (tab === 'monthly') {
+      var stack = C.stackData(S.entries, S.sources, S.year, S.hidden);
+      body = '<div class="card">' + V.chart(stack, S) + '</div>' +
+        '<div class="card" style="margin-top:12px">' + donut(S, st) + '</div>' +
+        statRow(S, change, st);
+    } else if (tab === 'yearly') {
+      var years = C.yearsWithData(S.entries);
+      if (years.indexOf(S.year) === -1) years.push(S.year);
+      years.sort(function (a, b) { return b - a; });
+      var maxY = 0;
+      var rows = years.map(function (y2) {
+        var s2 = C.stats(S.entries, y2);
+        if (s2.yearTotal > maxY) maxY = s2.yearTotal;
+        return { y: y2, s: s2 };
+      });
+      body = '<div class="card">' + rows.map(function (r) {
+        return '<button type="button" class="yrow" data-action="set-year" data-year="' + r.y + '">' +
+          '<span class="yrow-y">' + r.y + '</span>' +
+          '<span class="yrow-bar"><i style="width:' + (maxY ? Math.max(3, (r.s.yearTotal / maxY) * 100) : 0) + '%"></i></span>' +
+          '<span class="yrow-amt">' + fmt(r.s.yearTotal) + '</span></button>';
+      }).join('') + '</div>' +
+        '<div class="card" style="margin-top:12px"><div class="kv"><span>شهور فيها دخل في ' + S.year + '</span><span>' + st.monthsWithData + '</span></div>' +
+        '<div class="kv"><span>عدد السجلات</span><span>' + st.entryCount + '</span></div></div>';
+    } else {
+      body = '<div class="card">' + donut(S, st) + '</div>' +
+        '<div class="card" style="margin-top:12px">' + sourceBars(S, st) + '</div>';
+    }
+
+    return '<section class="section">' +
+      '<div class="row between" style="margin-bottom:10px"><h1>التقارير</h1>' +
+      '<span class="chip ghost">' + S.year + '</span></div>' +
+      tabs + body + '</section>';
+  }
+
+  function sourceBars(S, st) {
+    var rows = S.sources.map(function (s) { return { s: s, total: st.bySource[String(s.id)] || 0 }; })
+      .filter(function (r) { return r.total > 0; })
+      .sort(function (a, b) { return b.total - a.total; });
+    if (!rows.length) return '<div class="empty"><p>لا توجد بيانات في ' + S.year + '.</p></div>';
+    var max = rows[0].total;
+    return rows.map(function (r) {
+      return '<div class="src-row">' +
+        '<span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
+        '<div style="flex:1;min-width:0">' +
+        '<div class="row between"><span class="nm">' + esc(r.s.name) + '</span>' +
+        '<span class="tiny muted">' + (st.yearTotal ? Math.round((r.total / st.yearTotal) * 100) : 0) + '%</span></div>' +
+        '<div class="bar"><i style="width:' + Math.max(3, (r.total / max) * 100) + '%;background:' + esc(r.s.color) + '"></i></div>' +
+        '</div><span class="val">' + fmt(r.total) + '</span></div>';
+    }).join('');
+  }
+
+  function donut(S, st) {
+    var rows = S.sources.map(function (s) { return { s: s, total: st.bySource[String(s.id)] || 0 }; })
+      .filter(function (r) { return r.total > 0; })
+      .sort(function (a, b) { return b.total - a.total; });
+    if (!rows.length) {
+      return '<div class="empty"><p>لا توجد بيانات في ' + S.year + ' — مفيش حاجة تتحسب.</p></div>';
+    }
+    var R = 54, C2 = 2 * Math.PI * R, cx = 80, cy = 80;
+    var offset = 0;
+    var arcs = rows.map(function (r) {
+      var frac = st.yearTotal ? r.total / st.yearTotal : 0;
+      var len = frac * C2;
+      var seg = '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="none" stroke="' + esc(r.s.color) + '"' +
+        ' stroke-width="22" stroke-dasharray="' + Math.max(0, len - 2) + ' ' + (C2 - len + 2) + '"' +
+        ' stroke-dashoffset="' + (-offset) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')" stroke-linecap="butt"/>';
+      offset += len;
+      return seg;
+    }).join('');
+
+    var legend = rows.map(function (r) {
+      return '<div class="lg-row"><span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
+        '<span class="lg-name">' + esc(r.s.name) + '</span>' +
+        '<span class="lg-pct">' + (st.yearTotal ? Math.round((r.total / st.yearTotal) * 100) : 0) + '%</span></div>';
+    }).join('');
+
+    return '<div class="donut-wrap">' +
+      '<svg class="donut" viewBox="0 0 160 160">' + arcs +
+      '<text x="80" y="74" text-anchor="middle" class="donut-v">' + esc(fmt(st.yearTotal)) + '</text>' +
+      '<text x="80" y="92" text-anchor="middle" class="donut-u">جنيه مصري</text></svg>' +
+      '<div class="donut-legend">' + legend + '</div>' +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:10px">الدخل حسب المصدر في ' + S.year + '</div>';
+  }
+
+  function statRow(S, change, st) {
+    return '<div class="stat-row">' +
+      '<div class="stat-box ' + (change.hasBoth ? (change.delta > 0 ? 'up' : change.delta < 0 ? 'down' : '') : '') + '">' +
+      '<div class="sb-lbl">التغيير عن الشهر اللي فات</div>' +
+      '<div class="sb-val">' + (change.hasBoth ? (change.delta > 0 ? '▲ +' : change.delta < 0 ? '▼ −' : '= ') +
+        fmt(Math.abs(change.delta)) : '—') + '</div>' +
+      '<div class="sb-sub">' + (change.pct == null ? C.monthName(S.month) : '<bdi dir="ltr">' +
+        (change.pct > 0 ? '+' : '−') + fmt(Math.abs(change.pct)) + '%</bdi>') + '</div>' +
+      '</div>' +
+      '<div class="stat-box">' +
+      '<div class="sb-lbl">أعلى شهر</div>' +
+      '<div class="sb-val">' + (st.highest ? fmt(st.highest.total) : '—') + '</div>' +
+      '<div class="sb-sub">' + (st.highest ? C.monthName(st.highest.month) + ' ' + S.year : 'لا توجد بيانات') + '</div>' +
+      '</div></div>';
+  }
+
+  /* ============================================================ month sheet */
+  function val(values, key, fallback) {
+    if (values && Object.prototype.hasOwnProperty.call(values, key)) return values[key];
+    return fallback === null || fallback === undefined ? '' : String(fallback);
+  }
+
+  function amountInput(line, values) {
+    var v = val(values, line.key, line.amount === null ? '' : line.amount);
+    var filled = String(v).trim() !== '';
+    return '<div class="ml-line">' +
+      (line.label ? '<span class="ml-lbl">' + esc(line.label) + '</span>' : '<span class="ml-lbl muted">المبلغ</span>') +
+      '<input class="ml-amt ' + (filled ? 'has' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
+      ' data-line="' + esc(line.key) + '" value="' + esc(v) + '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">' +
+      '</div>';
+  }
+
+  function monthSheet(S) {
+    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    var values = S.sheetValues || {};
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(S.sheetYear) === -1) years.push(S.sheetYear);
+    years.sort(function (a, b) { return b - a; });
+
+    var blocks = sheet.blocks.map(function (b) {
+      if (b.split) {
+        return '<div class="ml-blk">' +
+          '<div class="ml-head"><span class="ml-num">' + b.number + '.</span>' +
+          '<span class="ml-name">' + esc(b.source.name) + '</span></div>' +
+          '<div class="ml-sub">' + esc(DESCRIPTORS[b.source.name] || '') + '</div>' +
+          '<div class="ml-table">' +
+          b.lines.map(function (l) { return amountInput(l, values); }).join('') +
+          '<div class="ml-total-row"><span>Total ' + esc(b.source.name) + '</span>' +
+          '<b class="ml-sum" data-sum-for="' + esc(b.source.id) + '">' + (b.total ? fmt(b.total) : '—') + '</b></div>' +
+          '</div></div>';
+      }
+      var line = b.lines[0];
+      return '<div class="ml-blk">' +
+        '<div class="ml-head"><span class="ml-num">' + b.number + '.</span>' +
+        '<span class="ml-name">' + esc(b.source.name) + '</span></div>' +
+        (DESCRIPTORS[b.source.name] ? '<div class="ml-sub">' + esc(DESCRIPTORS[b.source.name]) + '</div>' : '') +
+        amountInput(line, values) +
+        '</div>';
+    }).join('');
+
+    var plan = C.sheetPlan(sheet, values);
+    return '<section class="section">' +
+      '<div class="row between" style="margin-bottom:10px">' +
+      '<h1>كشف الشهر</h1><span class="ml-egp">EGP</span></div>' +
+      '<div class="row" style="gap:8px;margin-bottom:12px">' +
+      '<select data-input="sheet-month" style="flex:1">' +
+      C.MONTHS_AR.map(function (n, i) {
+        return '<option value="' + (i + 1) + '"' + ((i + 1) === S.sheetMonth ? ' selected' : '') + '>' + n + '</option>';
+      }).join('') + '</select>' +
+      '<select data-input="sheet-year" style="flex:1">' +
+      years.map(function (y) {
+        return '<option value="' + y + '"' + (y === S.sheetYear ? ' selected' : '') + '>' + y + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="ml-card">' + blocks + '</div>' +
+      '<div class="ml-subtotal">' +
+      '<div class="ml-sub-lbl">إجمالي الدخل المعروف</div>' +
+      '<div class="ml-sub-amt" id="sheetSubtotal"><span>' + fmt(plan.total) + '</span><small>ج.م</small></div>' +
+      '<div class="ml-sub-note">بيجمع المبالغ اللي كتبتها في الكشف ده بس. أي سجل تاني في الشهر مش داخل هنا.</div>' +
+      '</div>' +
+      (sheet.extras.length ?
+        '<div class="notice" style="margin-bottom:12px">فيه ' + sheet.extras.length + ' سجل تاني في ' +
+        C.monthName(S.sheetMonth) + ' مش في الكشف (عمليات باسم مستشفى، أو مصدر مش من الستة) — مش هيتغيروا.</div>' : '') +
+      '<button class="btn primary block" data-action="save-sheet" type="button">حفظ الشهر</button>' +
+      '<button class="btn ghost block" data-action="nav" data-view="dash" type="button" style="margin-top:8px">رجوع</button>' +
+      '</section>';
+  }
+
+  function refreshSheetTotals(S) {
+    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    var plan = C.sheetPlan(sheet, S.sheetValues || {});
+    var el = document.getElementById('sheetSubtotal');
+    if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';
+    sheet.blocks.forEach(function (b) {
+      if (!b.split) return;
+      var sum = 0;
+      b.lines.forEach(function (l) {
+        var v = (S.sheetValues || {})[l.key];
+        var typed = (v === undefined || String(v).trim() === '') ? l.amount : C.parseAmount(v);
+        sum += typed || 0;
+      });
+      var node = document.querySelector('[data-sum-for="' + b.source.id + '"]');
+      if (node) node.textContent = sum ? fmt(C.round2(sum)) : '—';
+    });
+    return plan;
+  }
+
+  V.home = home;
+  V.monthDetails = monthDetails;
+  V.reports = reports;
+  V.monthSheet = monthSheet;
+  V.refreshSheetTotals = refreshSheetTotals;
+  V.sunSvg = sunSvg;
+})(typeof window !== 'undefined' ? window : globalThis);

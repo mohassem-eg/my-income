@@ -25,7 +25,9 @@
     authMode: 'in', authEmail: '', authError: '', authBusy: false,
     draft: null, draftErrors: {}, saving: false, saveError: '',
     exportScope: 'year', version: APP_VERSION,
-    markDraft: null
+    markDraft: null,
+    sheetYear: new Date().getFullYear(), sheetMonth: new Date().getMonth() + 1,
+    sheetValues: {}, reportTab: 'monthly'
   };
 
   /* ------------------------------------------------------------------ helpers */
@@ -77,7 +79,7 @@
       S.view = 'month';
       return true;
     }
-    if (['dash', 'months', 'sources', 'settings', 'export', 'entry'].indexOf(parts[0]) !== -1) {
+    if (['dash', 'months', 'sources', 'settings', 'export', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -118,12 +120,14 @@
       else {
         switch (S.view) {
           case 'months': html = V.months(S); break;
-          case 'month': html = V.monthDetail(S); break;
+          case 'month': html = V.monthDetails(S); break;
+          case 'sheet': html = V.monthSheet(S); break;
+          case 'reports': html = V.reports(S); break;
           case 'entry': html = V.entry(S); break;
           case 'sources': html = V.sources(S); break;
           case 'settings': html = V.settings(S); break;
           case 'export': html = V.exportView(S); break;
-          default: html = V.dash(S);
+          default: html = V.home(S);
         }
       }
     }
@@ -181,7 +185,8 @@
   }
 
   function updateTabs() {
-    var map = { dash: 'dash', months: 'months', month: 'months', entry: 'add', sources: 'sources', settings: 'settings', export: 'settings' };
+    var map = { dash: 'dash', home: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
+      reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings' };
     var active = map[S.view] || 'dash';
     Array.prototype.forEach.call(tabs.querySelectorAll('.tab'), function (b) {
       var v = b.getAttribute('data-view');
@@ -463,6 +468,78 @@
       '<div class="notice">التفاصيل بتظهر كاقتراحات في شاشة إضافة الدخل — تقدر تكتب أي تفصيل تاني وقتها.</div>');
   }
 
+  /* ------------------------------------------------------------------ month sheet */
+  function openSheetFor(opts) {
+    var o = opts || {};
+    var y = +o.year || S.monthView.year || new Date().getFullYear();
+    var m = +o.month || S.monthView.month || (new Date().getMonth() + 1);
+    S.sheetYear = y;
+    S.sheetMonth = m;
+    S.sheetValues = {};
+    S.view = 'sheet';
+    render();
+  }
+
+  function collectSheetValues() {
+    var out = {};
+    Array.prototype.forEach.call(view.querySelectorAll('[data-line]'), function (el) {
+      out[el.getAttribute('data-line')] = el.value;
+    });
+    return out;
+  }
+
+  function saveSheet() {
+    var values = collectSheetValues();
+    S.sheetValues = values;
+    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    var plan = C.sheetPlan(sheet, values);
+    if (!plan.ops.length) { U.toast('مفيش حاجة اتغيرت', 'good'); return; }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    var bad = Object.keys(values).filter(function (k) {
+      return String(values[k]).trim() !== '' && C.parseAmount(values[k]) === null;
+    });
+    if (bad.length) { U.toast('فيه مبلغ مش مكتوب بالأرقام', 'bad'); return; }
+
+    if (plan.deletes > 0) {
+      U.openSheet('تأكيد',
+        '<div class="notice">هتشيل ' + plan.deletes + ' مبلغ كان مسجّل في الشهر ده، لأنك سيبته فاضي. الباقي هيتحفظ.</div>' +
+        '<button class="btn primary block" data-action="confirm-save-sheet" type="button">أيوه، احفظ</button>' +
+        '<button class="btn ghost block" data-action="close-sheet" type="button">رجوع</button>');
+      return;
+    }
+    commitSheet(plan);
+  }
+
+  function commitSheet(plan) {
+    U.closeSheet();
+    var month = S.sheetMonth, year = S.sheetYear;
+    var fallbackDate = (function () {
+      var today = C.todayISO();
+      return today.slice(0, 7) === year + '-' + ('0' + month).slice(-2) ? today : year + '-' + ('0' + month).slice(-2) + '-01';
+    })();
+    var work = plan.ops.map(function (op) {
+      if (op.kind === 'delete') return DB.deleteEntry(op.line.entryId);
+      if (op.kind === 'update') return DB.updateEntry(op.line.entryId, { amount: op.amount });
+      return DB.addEntry({
+        entry_date: fallbackDate, source_id: op.line.sourceId, amount: op.amount,
+        detail: op.line.label || null
+      });
+    });
+    U.toast('بيتحفظ…');
+    Promise.all(work).then(function () {
+      S.sheetValues = {};
+      return loadData(true).then(function () {
+        S.monthView = { year: year, month: month };
+        S.year = year; S.month = month;
+        S.view = 'month';
+        U.toast('اتحفظ الشهر', 'good');
+        render();
+      });
+    }).catch(function (err) {
+      U.toast(DB.describe(err), 'bad');
+    });
+  }
+
   /* ------------------------------------------------------------------ expenses */
   function openExpense(year, month) {
     U.openSheet('مصروف ' + C.monthName(month) + ' ' + year, V.expenseSheet(S, year, month));
@@ -566,6 +643,17 @@
       case 'set-month': S.month = +d.month; S.focusId = ''; render(); break;
       case 'open-month': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
       case 'new-entry': openEntry(d); break;
+      case 'open-sheet': openSheetFor(d); break;
+      case 'save-sheet': saveSheet(); break;
+      case 'report-tab': S.reportTab = d.tab; render(); break;
+      case 'step-year': {
+        var ys = C.yearsWithData(S.entries);
+        if (ys.indexOf(S.year) === -1) ys.push(S.year);
+        ys.sort(function (x, y2) { return y2 - x; });
+        var at = ys.indexOf(S.year) + (+d.dir > 0 ? -1 : 1);
+        if (at >= 0 && at < ys.length) { S.year = ys[at]; render(); }
+        break;
+      }
       case 'edit-entry': openEntry({ id: d.id }); break;
       case 'del-entry': confirmDeleteEntry(d.id); break;
       case 'confirm-del-entry': deleteEntry(d.id); break;
@@ -611,6 +699,11 @@
       case 'col': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
       case 'edit-expense': openExpense(+d.year, +d.month); break;
       case 'save-expense': saveExpense(+d.year, +d.month); break;
+      case 'confirm-save-sheet': {
+        var sh = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+        commitSheet(C.sheetPlan(sh, S.sheetValues || {}));
+        break;
+      }
       case 'clear-expense': clearExpense(+d.year, +d.month); break;
       case 'edit-marks': openMarks(+d.year, +d.month); break;
       case 'toggle-symbol': toggleSymbol(d.symbol); break;
@@ -711,6 +804,12 @@
   document.addEventListener('change', function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
+    if (el.getAttribute && el.getAttribute('data-input') === 'sheet-month') {
+      S.sheetMonth = +el.value; S.sheetValues = {}; render(); return;
+    }
+    if (el.getAttribute && el.getAttribute('data-input') === 'sheet-year') {
+      S.sheetYear = +el.value; S.sheetValues = {}; render(); return;
+    }
     if (el.id === 'source_id') {
       var list = document.getElementById('detailList');
       if (list) {
@@ -723,6 +822,13 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
+    if (el.hasAttribute && el.hasAttribute('data-line')) {
+      S.sheetValues = S.sheetValues || {};
+      S.sheetValues[el.getAttribute('data-line')] = el.value;
+      el.classList.toggle('has', String(el.value).trim() !== '');
+      V.refreshSheetTotals(S);
+      return;
+    }
     if (el.getAttribute('data-input') === 'q') {
       S.q = el.value;
       S.focusId = 'q';
