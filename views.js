@@ -156,13 +156,13 @@
     var y = C.yearSummary(S.entries, S.expenses, S.year);
     var partial = y.expenseMonths > 0 && y.expenseMonths < y.incomeMonths;
     return '<div class="card">' +
-      '<div class="section-title"><span>السنة ' + S.year + '</span><span class="tiny muted">دخل · مصروف · صافي</span></div>' +
+      '<div class="section-title"><span>السنة ' + S.year + '</span><span class="tiny muted">دخل · مصروف · ادخار</span></div>' +
       '<div class="grid-3">' +
       '<div class="kpi accent"><div class="label">الدخل</div><div class="value" style="font-size:17px">' +
       (y.income === null ? '—' : fmt(y.income)) + '</div></div>' +
       '<div class="kpi"><div class="label">المصاريف</div><div class="value" style="font-size:17px">' +
       (y.expense === null ? '—' : fmt(y.expense)) + '</div>' +
-      '<div class="sub">' + (y.expense === null ? 'مفيش شهور مسجّلة' : y.expenseMonths + ' شهر') + '</div></div>' +
+      '<div class="sub">' + (y.expense === null ? 'مفيش شهور مسجّلة' : y.expenseMonths + ' شهور') + '</div></div>' +
       '<div class="kpi"><div class="label">الادخار</div><div class="value" style="font-size:17px">' +
       (y.net === null ? '—' : fmt(y.net)) + '</div>' +
       '<div class="sub">' + (y.net === null ? 'ناقص بيانات' : 'السنة كاملة') + '</div></div>' +
