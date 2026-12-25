@@ -167,7 +167,7 @@
       '<div class="kv"><span>الإصدار</span><span>' + esc(S.version || '1.0.0') + '</span></div>' +
       '<div class="kv"><span>العملة</span><span>جنيه مصري (EGP)</span></div>' +
       '<div class="notice" style="margin-top:10px;line-height:1.8">' +
-      'التطبيق ده بيسجل الدخل بس — مش المصروفات. العلامات التعبيرية على الشهور مش بتدخل في أي حساب.' +
+      'التطبيق ده بيسجل الدخل بس — مش المصاريف. العلامات التعبيرية على الشهور مش بتدخل في أي حساب.' +
       '</div>' +
       '<button class="btn block ghost" data-action="install" type="button" style="margin-top:10px">تثبيت التطبيق على الشاشة</button>' +
       '<button class="btn block danger" data-action="sign-out" type="button" style="margin-top:10px">تسجيل الخروج</button>' +
@@ -204,6 +204,25 @@
       '<div class="small muted" style="margin-top:10px;line-height:1.7">الملف بيفتح في Excel بالعربي، وفيه التاريخ والمصدر والتفصيل والمبلغ والجهة والملاحظات، وفي آخره صف الإجمالي.</div>' +
       '</div></section>' +
       '<section class="section"><button class="btn block ghost" data-action="nav" data-view="settings" type="button">رجوع</button></section>';
+  }
+
+  /* ============================ monthly expense sheet ============================ */
+  function expenseSheet(S, year, month) {
+    var sum = C.monthSummary(S.entries, S.expenses, year, month);
+    var rec = (S.expenses || []).filter(function (x) { return +x.year === +year && +x.month === +month; })[0];
+    return '<div class="row between"><b>' + C.monthName(month) + ' ' + year + '</b>' +
+      '<span class="small muted">دخل الشهر: ' + (sum.income === null ? 'لا توجد بيانات' : fmt(sum.income) + ' ج.م') + '</span></div>' +
+      '<div class="field"><label for="expenseAmount">مصاريف الشهر (ج.م)</label>' +
+      '<div class="amount-wrap">' +
+      '<input class="amount-input" id="expenseAmount" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+      (rec ? esc(String(rec.amount)) : '') + '">' +
+      '<span class="suffix">ج.م</span></div>' +
+      '<span class="hint">رقم واحد للشهر كله — زي ما إنت بتحسبه، مش بنود.</span></div>' +
+      '<div class="field"><label for="expenseNote">ملاحظة (اختياري)</label>' +
+      '<textarea id="expenseNote" placeholder="مثال: مصاريف البيت والمواصلات">' + esc(rec ? rec.note || '' : '') + '</textarea></div>' +
+      '<div class="notice">المصروف هنا مش بيتخصم من أي إجمالي دخل. الادخار بيتحسب لوحده، وبيظهر بس لما يكون للشهر دخل ومصروف.</div>' +
+      '<button class="btn primary block" data-action="save-expense" data-year="' + year + '" data-month="' + month + '" type="button">حفظ المصاريف</button>' +
+      (rec ? '<button class="btn ghost block" data-action="clear-expense" data-year="' + year + '" data-month="' + month + '" type="button">امسح مصاريف الشهر</button>' : '');
   }
 
   /* ============================ month marks sheet ============================ */
@@ -261,6 +280,7 @@
   V.settings = settings;
   V.exportView = exportView;
   V.marksSheet = marksSheet;
+  V.expenseSheet = expenseSheet;
   V.marksManager = marksManager;
   V.detailOptions = detailOptions;
 })(typeof window !== 'undefined' ? window : globalThis);

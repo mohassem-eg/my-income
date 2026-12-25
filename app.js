@@ -15,7 +15,7 @@
   var S = {
     status: 'boot',            /* setup | auth | loading | ready | stale | error */
     user: null, email: '',
-    sources: [], details: [], entries: [], marks: [],
+    sources: [], details: [], entries: [], marks: [], expenses: [],
     year: new Date().getFullYear(),
     month: new Date().getMonth() + 1,
     view: 'dash',
@@ -36,7 +36,8 @@
   function saveCache() {
     try {
       localStorage.setItem(cacheKey(), JSON.stringify({
-        sources: S.sources, details: S.details, entries: S.entries, marks: S.marks, loadedAt: S.loadedAt
+        sources: S.sources, details: S.details, entries: S.entries, marks: S.marks,
+        expenses: S.expenses, loadedAt: S.loadedAt
       }));
     } catch (e) {}
   }
@@ -56,6 +57,7 @@
     S.details = d.details || [];
     S.entries = d.entries || [];
     S.marks = d.marks || [];
+    S.expenses = d.expenses || [];
     S.loadedAt = d.loadedAt || new Date().toISOString();
   }
 
@@ -292,7 +294,7 @@
 
   function signOut() {
     try { localStorage.removeItem(cacheKey()); } catch (e) {}
-    S.user = null; S.email = ''; S.sources = []; S.entries = []; S.marks = []; S.details = [];
+    S.user = null; S.email = ''; S.sources = []; S.entries = []; S.marks = []; S.details = []; S.expenses = [];
     S.status = 'auth'; S.view = 'dash';
     DB.signOut();
     render();
@@ -461,6 +463,39 @@
       '<div class="notice">التفاصيل بتظهر كاقتراحات في شاشة إضافة الدخل — تقدر تكتب أي تفصيل تاني وقتها.</div>');
   }
 
+  /* ------------------------------------------------------------------ expenses */
+  function openExpense(year, month) {
+    U.openSheet('مصروف ' + C.monthName(month) + ' ' + year, V.expenseSheet(S, year, month));
+    var el = document.getElementById('expenseAmount');
+    if (el) { el.focus(); }
+  }
+
+  function saveExpense(year, month) {
+    var el = document.getElementById('expenseAmount');
+    var noteEl = document.getElementById('expenseNote');
+    var amount = C.parseAmount(el ? el.value : '');
+    if (amount == null || amount < 0) {
+      U.toast('اكتب مبلغ المصاريف بالأرقام', 'bad');
+      return;
+    }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveExpense(+year, +month, amount, noteEl ? noteEl.value.trim() : '').then(function (saved) {
+      S.expenses = S.expenses.filter(function (x) { return !(+x.year === +year && +x.month === +month); }).concat([saved]);
+      saveCache();
+      U.closeSheet();
+      U.toast('اتحفظ المصاريف', 'good');
+      render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function clearExpense(year, month) {
+    if (!online()) { U.toast('محتاج إنترنت.', 'bad'); return; }
+    DB.deleteExpense(+year, +month).then(function () {
+      S.expenses = S.expenses.filter(function (x) { return !(+x.year === +year && +x.month === +month); });
+      saveCache(); U.closeSheet(); U.toast('اتشالت المصاريف', 'good'); render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
   /* ------------------------------------------------------------------ marks */
   function openMarks(year, month) {
     U.openSheet('علامات ' + C.monthName(month) + ' ' + year, V.marksSheet(S, year, month));
@@ -511,7 +546,7 @@
     if (yEl) year = +yEl.value;
     if (mEl) month = +mEl.value;
     var filter = scope === 'all' ? {} : (scope === 'year' ? { year: year } : { year: year, month: month });
-    var csv = C.toCSV(S.entries, S.sources, filter);
+    var csv = C.toCSV(S.entries, S.sources, filter, S.expenses);
     var rows = C.filterEntries(S.entries, S.sources, filter).length;
     if (!rows) { U.toast('مفيش سجلات في المدى ده.', 'bad'); return; }
     U.download(C.csvFilename(scope, year, month), csv, 'text/csv');
@@ -574,6 +609,9 @@
         break;
       }
       case 'col': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
+      case 'edit-expense': openExpense(+d.year, +d.month); break;
+      case 'save-expense': saveExpense(+d.year, +d.month); break;
+      case 'clear-expense': clearExpense(+d.year, +d.month); break;
       case 'edit-marks': openMarks(+d.year, +d.month); break;
       case 'toggle-symbol': toggleSymbol(d.symbol); break;
       case 'save-marks': saveMarks(+d.year, +d.month); break;
@@ -639,7 +677,7 @@
       case 'export-scope': S.exportScope = d.scope; render(); break;
       case 'do-export': doExport(); break;
       case 'export-month': {
-        var csv = C.toCSV(S.entries, S.sources, { year: +d.year, month: +d.month });
+        var csv = C.toCSV(S.entries, S.sources, { year: +d.year, month: +d.month }, S.expenses);
         U.download(C.csvFilename('month', +d.year, +d.month), csv, 'text/csv');
         U.toast('نزل ملف الشهر. خليه في مكان خاص.', 'good');
         break;

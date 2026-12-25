@@ -3,7 +3,7 @@
   'use strict';
 
   var C = root.Core, U = root.UI;
-  var esc = U.esc, fmt = U.fmt;
+  var esc = U.esc, fmt = U.fmt, money = U.money;
 
   var MONTH_SHORT = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
 
@@ -111,9 +111,12 @@
       (sel.total == null ? 'لا توجد بيانات لهذا الشهر' :
         sel.count + ' سجل · مقارنة بـ ' + C.monthName(change.previousMonth) + ' ' + change.previousYear) +
       '</div>' +
+      monthMoneyRows(S, S.year, S.month) +
       '</div></section>' +
 
-      '<section class="section fade-up d2">' +
+      '<section class="section fade-up d2">' + yearMoneyCard(S) + '</section>' +
+
+      '<section class="section fade-up d3">' +
       '<div class="grid-2">' +
       kpi('أعلى شهر', st.highest ? fmt(st.highest.total) : '—', st.highest ? C.monthName(st.highest.month) : 'لا توجد بيانات', !!st.highest) +
       kpi('أقل شهر', st.lowest ? fmt(st.lowest.total) : '—', st.lowest ? C.monthName(st.lowest.month) : 'لا توجد بيانات', false) +
@@ -121,16 +124,52 @@
       '<div class="small muted" style="margin:8px 2px 0;line-height:1.6">الشهور اللي مفيش فيها سجلات مش بتتحسب صفر — بتتساب بره الحساب.</div>' +
       '</section>' +
 
-      '<section class="section fade-up d3">' +
+      '<section class="section fade-up d4">' +
       '<div class="section-title"><span>الشهور</span><span class="tiny muted">يناير لديسمبر ' + S.year +
       (stack.max >= 1000 ? ' · الأرقام بالألف جنيه' : ' · بالجنيه') + '</span></div>' +
       '<div class="card">' + chart(stack, S) + '</div>' +
       '</section>' +
 
-      '<section class="section fade-up d4">' +
+      '<section class="section fade-up d5">' +
       '<div class="section-title"><span>الدخل حسب المصدر — ' + S.year + '</span></div>' +
       '<div class="card">' + sourceTotals(S, st) + '</div>' +
       '</section>';
+  }
+
+  /* Income, expenses and net for one month. Every figure stays null when there is
+     nothing recorded, and the net only appears when both sides exist. */
+  function monthMoneyRows(S, year, month) {
+    var sum = C.monthSummary(S.entries, S.expenses, year, month);
+    return '<div class="divider"></div>' +
+      '<div class="kv"><span>المصاريف</span><span>' +
+      (sum.expense === null ? '<span class="muted">لا يوجد رقم</span>' : money(sum.expense)) +
+      '</span></div>' +
+      '<div class="kv"><span><b>الادخار</b></span><span>' +
+      (sum.net === null ? '<span class="muted">—</span>' : '<b>' + money(sum.net) + '</b>') +
+      '</span></div>' +
+      (sum.net === null ? '<div class="tiny muted" style="margin-top:4px">الادخار بيظهر لما يكون للشهر دخل ومصروف مسجّلين.</div>' : '') +
+      '<button class="btn sm ghost block" data-action="edit-expense" data-year="' + year + '" data-month="' + month + '" type="button" style="margin-top:10px">' +
+      (sum.expense === null ? 'سجّل مصاريف الشهر' : 'عدّل مصاريف الشهر') + '</button>';
+  }
+
+  function yearMoneyCard(S) {
+    var y = C.yearSummary(S.entries, S.expenses, S.year);
+    var partial = y.expenseMonths > 0 && y.expenseMonths < y.incomeMonths;
+    return '<div class="card">' +
+      '<div class="section-title"><span>السنة ' + S.year + '</span><span class="tiny muted">دخل · مصروف · صافي</span></div>' +
+      '<div class="grid-3">' +
+      '<div class="kpi accent"><div class="label">الدخل</div><div class="value" style="font-size:17px">' +
+      (y.income === null ? '—' : fmt(y.income)) + '</div></div>' +
+      '<div class="kpi"><div class="label">المصاريف</div><div class="value" style="font-size:17px">' +
+      (y.expense === null ? '—' : fmt(y.expense)) + '</div>' +
+      '<div class="sub">' + (y.expense === null ? 'مفيش شهور مسجّلة' : y.expenseMonths + ' شهر') + '</div></div>' +
+      '<div class="kpi"><div class="label">الادخار</div><div class="value" style="font-size:17px">' +
+      (y.net === null ? '—' : fmt(y.net)) + '</div>' +
+      '<div class="sub">' + (y.net === null ? 'ناقص بيانات' : 'السنة كاملة') + '</div></div>' +
+      '</div>' +
+      (partial ? '<div class="tiny muted" style="margin-top:8px">المصاريف مسجّلة في ' + y.expenseMonths +
+        ' شهر من ' + y.incomeMonths + ' — الادخار مش هيظهر غير لما تسجّل باقي الشهور.</div>' : '') +
+      '</div>';
   }
 
   function firstRun(S) {
@@ -357,6 +396,7 @@
       U.deltaBadge(change) +
       '<button class="btn sm ghost" data-action="edit-marks" data-year="' + year + '" data-month="' + month + '" type="button">علامات الشهر</button>' +
       '</div>' +
+      monthMoneyRows(S, year, month) +
       (mark && mark.note ? '<div class="notice" style="margin-top:10px">' + esc(mark.note) + '</div>' : '') +
       '</div></section>' +
       '<section class="section fade-up d1"><div class="card">' +
@@ -396,6 +436,7 @@
 
   root.Views = {
     setup: setup, auth: auth, dash: dash, months: months,
+    monthMoneyRows: monthMoneyRows, yearMoneyCard: yearMoneyCard,
     monthDetail: monthDetail, chart: chart, sun: sun, kpi: kpi, entryRow: entryRow,
     yearChips: yearChips, MONTH_SHORT: MONTH_SHORT
   };

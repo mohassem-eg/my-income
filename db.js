@@ -76,19 +76,34 @@
     });
   }
 
+  /* The expenses table is optional: an install that predates it must still load. */
+  function loadExpenses() {
+    return client.from('month_expenses').select('*').then(function (r) {
+      if (r.error) {
+        var m = String(r.error.message || '');
+        if (r.error.code === 'PGRST205' || m.indexOf('Could not find the table') !== -1 ||
+          m.indexOf('schema cache') !== -1) return [];
+        throw r.error;
+      }
+      return r.data || [];
+    });
+  }
+
   function load() {
     var started = Date.now();
     return Promise.all([
       unwrap(client.from('income_sources').select('*').order('sort_order', { ascending: true })),
       unwrap(client.from('source_details').select('*').order('sort_order', { ascending: true })),
       unwrap(client.from('income_entries').select('*').order('entry_date', { ascending: false }).limit(20000)),
-      unwrap(client.from('month_marks').select('*'))
+      unwrap(client.from('month_marks').select('*')),
+      loadExpenses()
     ]).then(function (r) {
       return {
         sources: r[0] || [],
         details: r[1] || [],
         entries: r[2] || [],
         marks: r[3] || [],
+        expenses: r[4] || [],
         loadedAt: new Date().toISOString(),
         ms: Date.now() - started
       };
@@ -125,6 +140,17 @@
 
   function deleteDetail(id) {
     return unwrap(client.from('source_details').delete().eq('id', id).select());
+  }
+
+  function saveExpense(year, month, amount, note) {
+    return unwrap(client.from('month_expenses')
+      .upsert({ year: year, month: month, amount: amount, note: note || '' },
+        { onConflict: 'user_id,year,month' })
+      .select().single());
+  }
+
+  function deleteExpense(year, month) {
+    return unwrap(client.from('month_expenses').delete().eq('year', year).eq('month', month).select());
   }
 
   function saveMark(year, month, symbols, note) {
@@ -211,6 +237,8 @@
     deleteSource: deleteSource,
     addDetail: addDetail,
     deleteDetail: deleteDetail,
+    saveExpense: saveExpense,
+    deleteExpense: deleteExpense,
     saveMark: saveMark,
     deleteMark: deleteMark,
     describe: describe

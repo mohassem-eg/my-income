@@ -223,6 +223,78 @@
     };
   }
 
+  /* ---------- monthly expenses ----------
+     One hand-typed figure per month. Stored apart from every income row, so an
+     expense can never reach an income total. A month with no figure is null —
+     "no data", not zero — and a net figure is only shown when both sides exist. */
+  function expenseOf(expenses, year, month) {
+    var hit = (expenses || []).filter(function (x) {
+      return +x.year === +year && +x.month === +month;
+    })[0];
+    if (!hit) return null;
+    var v = num(hit.amount);
+    return round2(v);
+  }
+
+  function expenseMonths(expenses, year) {
+    var out = new Array(12).fill(null);
+    (expenses || []).forEach(function (x) {
+      if (+x.year !== +year) return;
+      if (!(x.month >= 1 && x.month <= 12)) return;
+      out[x.month - 1] = round2(num(x.amount));
+    });
+    return out.map(function (v, i) { return { month: i + 1, amount: v }; });
+  }
+
+  function expenseStats(expenses, year) {
+    var months = expenseMonths(expenses, year);
+    var known = months.filter(function (m) { return m.amount !== null; });
+    return {
+      year: +year,
+      months: months,
+      monthsWithData: known.length,
+      /* only the months he actually entered a figure for */
+      yearTotal: known.length ? round2(known.reduce(function (a, m) { return a + m.amount; }, 0)) : null
+    };
+  }
+
+  /* Net needs both numbers. If either is missing there is no net figure. */
+  function netOf(income, expense) {
+    if (income === null || income === undefined) return null;
+    if (expense === null || expense === undefined) return null;
+    return round2(num(income) - num(expense));
+  }
+
+  function monthSummary(entries, expenses, year, month) {
+    var months = monthlyTotals(entries, year);
+    var income = months[month - 1] ? months[month - 1].total : null;
+    var expense = expenseOf(expenses, year, month);
+    return {
+      year: +year, month: +month,
+      income: income,
+      expense: expense,
+      net: netOf(income, expense),
+      entryCount: months[month - 1] ? months[month - 1].count : 0
+    };
+  }
+
+  function yearSummary(entries, expenses, year) {
+    var st = stats(entries, year);
+    var ex = expenseStats(expenses, year);
+    var income = st.monthsWithData ? st.yearTotal : null;
+    var net = (income !== null && ex.monthsWithData === st.monthsWithData && ex.monthsWithData > 0)
+      ? round2(income - ex.yearTotal) : null;
+    return {
+      year: +year,
+      income: income,
+      incomeMonths: st.monthsWithData,
+      expense: ex.yearTotal,
+      expenseMonths: ex.monthsWithData,
+      net: net,
+      netIsComplete: net !== null
+    };
+  }
+
   /* ---------- chart data ---------- */
   /* Stacked columns for the year. Segments keep a stable order (source sort order)
      so colours never move between months. */
@@ -331,8 +403,9 @@
     return s;
   }
 
-  function toCSV(entries, sources, filter) {
-    var rows = filterEntries(entries, sources, filter || {});
+  function toCSV(entries, sources, filter, expenses) {
+    var f = filter || {};
+    var rows = filterEntries(entries, sources, f);
     var byId = {};
     (sources || []).forEach(function (s) { byId[String(s.id)] = s; });
     var lines = [];
@@ -354,8 +427,32 @@
     });
     var total = round2(rows.reduce(function (a, e) { return a + num(e.amount); }, 0));
     lines.push('');
-    lines.push([csvCell('الإجمالي'), csvCell(''), csvCell(''), csvCell(''), csvCell(''),
+    lines.push([csvCell('إجمالي الدخل'), csvCell(''), csvCell(''), csvCell(''), csvCell(''),
       csvCell(String(total)), csvCell(''), csvCell(''), csvCell('')].join(','));
+
+    /* Month by month, with the hand-typed expense and the net. A month with no
+       expense figure leaves the net empty instead of calling it income. */
+    if (expenses && expenses.length !== undefined) {
+      var yearsInScope = f.year ? [+f.year] : yearsWithData(entries);
+      lines.push('');
+      lines.push([csvCell('ملخص الشهور'), csvCell('الشهر'), csvCell('السنة'), csvCell('الدخل (EGP)'),
+        csvCell('المصاريف (EGP)'), csvCell('الادخار (EGP)')].join(','));
+      yearsInScope.forEach(function (y) {
+        var inc = monthlyTotals(entries, y);
+        var exp = expenseMonths(expenses, y);
+        for (var m = 1; m <= 12; m++) {
+          if (f.month && +f.month !== m) continue;
+          var i2 = inc[m - 1] ? inc[m - 1].total : null;
+          var e2 = exp[m - 1] ? exp[m - 1].amount : null;
+          if (i2 === null && e2 === null) continue;
+          var n2 = netOf(i2, e2);
+          lines.push([csvCell(''), csvCell(monthName(m)), csvCell(String(y)),
+            csvCell(i2 === null ? '' : String(i2)),
+            csvCell(e2 === null ? '' : String(e2)),
+            csvCell(n2 === null ? '' : String(n2))].join(','));
+        }
+      });
+    }
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   }
 
@@ -408,6 +505,12 @@
     filterEntries: filterEntries,
     yearsWithData: yearsWithData,
     monthLog: monthLog,
+    expenseOf: expenseOf,
+    expenseMonths: expenseMonths,
+    expenseStats: expenseStats,
+    netOf: netOf,
+    monthSummary: monthSummary,
+    yearSummary: yearSummary,
     markSuggestion: markSuggestion,
     normalizeSymbols: normalizeSymbols,
     toCSV: toCSV,
