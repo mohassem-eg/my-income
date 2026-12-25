@@ -175,6 +175,16 @@
       return 'المصدر ده مش تابع لحسابك. اختار مصدر من عندك.';
     }
     if (low.indexOf('duplicate key') !== -1) return 'الاسم ده موجود بالفعل.';
+    if (low.indexOf('could not find the table') !== -1 || low.indexOf('pgrst205') !== -1 ||
+      low.indexOf('schema cache') !== -1) {
+      return 'جداول التطبيق لسه مش متعملة في Supabase. محتاج تشغّل ملف schema.sql مرة واحدة من SQL Editor.';
+    }
+    if (low.indexOf('permission denied') !== -1 || code === '401' || code === '403') {
+      return 'السيرفر رفض الوصول. لو أول مرة، اتأكد إن ملف schema.sql اتشغّل على المشروع الصح.';
+    }
+    if (low.indexOf('invalid api key') !== -1 || low.indexOf('no api key') !== -1) {
+      return 'مفتاح المشروع مش مقبول. راجع config.js.';
+    }
     if (low.indexOf('failed to fetch') !== -1 || low.indexOf('networkerror') !== -1 ||
       low.indexOf('load failed') !== -1) {
       return 'مش قادر أوصل للسيرفر. اتأكد من الإنترنت وجرّب تاني.';
