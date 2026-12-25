@@ -72,10 +72,15 @@ create or replace function public.mi_force_user_id() returns trigger
 language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
-    new.user_id := auth.uid();
+    -- A signed-in client always gets its own id, whatever it sent.
+    -- With no session (the SECURITY DEFINER path that seeds a brand-new account)
+    -- auth.uid() is NULL, so the id the caller supplied is kept.
+    if auth.uid() is not null then
+      new.user_id := auth.uid();
+    end if;
   else
     new.user_id := old.user_id;
-    if auth.uid() <> old.user_id then
+    if auth.uid() is not null and auth.uid() <> old.user_id then
       raise exception 'not your row' using errcode = '42501';
     end if;
   end if;
