@@ -1,0 +1,418 @@
+/* My Income — pure logic. No DOM, no network. Runs in the browser and in Node tests. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Core = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+  /* The six sources the requirements document names. Order, names and colours are fixed.
+     Nothing here carries an amount: every figure comes from what the user types. */
+  var DEFAULT_SOURCES = [
+    { name: 'Side Clinic', color: '#FFC94A', details: [] },
+    { name: 'Operations', color: '#4EA8FF', details: ['Administration fees', 'Outside operations'] },
+    { name: 'Eman', color: '#FF7A9A', details: ['Clinic', 'Lab'] },
+    { name: 'Pharmacy', color: '#7BD88F', details: [] },
+    { name: 'Government Salary', color: '#B388FF', details: [] },
+    { name: 'Rent', color: '#FF9F45', details: ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)'] }
+  ];
+
+  /* Colours for sources the user adds later. Fixed once assigned, so a source keeps
+     the same colour across every month and year. */
+  var PALETTE = ['#FFC94A', '#4EA8FF', '#FF7A9A', '#7BD88F', '#B388FF', '#FF9F45',
+    '#5BD1D7', '#F4A3FF', '#9BE15D', '#FF6B6B', '#C0CA33', '#64B5F6'];
+
+  var MARK_SYMBOLS = ['☀️', '🔥', '🌻', '⭐', '🌟', '💥', '❤️', '♦️', '🍊'];
+
+  function pickColor(usedColors) {
+    var used = {};
+    (usedColors || []).forEach(function (c) { used[String(c).toLowerCase()] = true; });
+    for (var i = 0; i < PALETTE.length; i++) {
+      if (!used[PALETTE[i].toLowerCase()]) return PALETTE[i];
+    }
+    return PALETTE[(usedColors || []).length % PALETTE.length];
+  }
+
+  /* ---------- numbers ---------- */
+  var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+  function toWesternDigits(s) {
+    return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) {
+      return String(AR_DIGITS.indexOf(d));
+    });
+  }
+
+  /* Accepts "12,500", "12 500", "١٢٥٠٠", "12500.5". Returns a number or null. */
+  function parseAmount(input) {
+    if (input == null) return null;
+    var s = toWesternDigits(input).trim();
+    if (!s) return null;
+    s = s.replace(/[\s\u00a0\u202f,]/g, '').replace(/[٠-٩]/g, '');
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+    var n = Number(s);
+    if (!isFinite(n)) return null;
+    return round2(n);
+  }
+
+  function round2(n) {
+    return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  }
+
+  function num(v) {
+    if (v == null || v === '') return 0;
+    var n = typeof v === 'number' ? v : Number(toWesternDigits(String(v)).replace(/,/g, ''));
+    return isFinite(n) ? n : 0;
+  }
+
+  function formatEGP(n, opts) {
+    var v = round2(num(n));
+    var neg = v < 0;
+    var abs = Math.abs(v);
+    var hasFrac = Math.abs(abs - Math.round(abs)) > 0.004;
+    var s = abs.toLocaleString('en-US', {
+      minimumFractionDigits: hasFrac ? 2 : 0,
+      maximumFractionDigits: 2
+    });
+    if (opts && opts.plain) return (neg ? '-' : '') + s;
+    return (neg ? '−' : '') + s;
+  }
+
+  function formatShortEGP(n) {
+    var v = Math.abs(round2(num(n)));
+    if (v >= 1000000) return (v / 1000000).toFixed(v >= 10000000 ? 0 : 1).replace(/\.0$/, '') + ' م';
+    if (v >= 1000) return (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, '') + ' ألف';
+    return String(Math.round(v));
+  }
+
+  /* ---------- dates ---------- */
+  /* Entry dates are stored as 'YYYY-MM-DD' strings and are never shifted by a timezone. */
+  function normalizeDate(value) {
+    if (!value) return null;
+    var s = toWesternDigits(String(value)).trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m) {
+      var y = +m[1], mo = +m[2], d = +m[3];
+      return validYmd(y, mo, d) ? pad4(y) + '-' + pad2(mo) + '-' + pad2(d) : null;
+    }
+    m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s);
+    if (m) {
+      var a = +m[1], b = +m[2], yy = +m[3];
+      /* day/month/year — the order used on Egyptian paperwork */
+      if (validYmd(yy, b, a)) return pad4(yy) + '-' + pad2(b) + '-' + pad2(a);
+      if (validYmd(yy, a, b)) return pad4(yy) + '-' + pad2(a) + '-' + pad2(b);
+    }
+    return null;
+  }
+
+  function validYmd(y, m, d) {
+    if (!(y >= 1900 && y <= 2200)) return false;
+    if (!(m >= 1 && m <= 12)) return false;
+    if (!(d >= 1 && d <= 31)) return false;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function pad4(n) { return String(n); }
+
+  function dateOf(entry) { return normalizeDate(entry && entry.entry_date); }
+  /* Month is 1..12 everywhere: in the app, in the database and in the CSV. */
+  function monthOf(entry) {
+    var d = dateOf(entry);
+    return d ? +d.slice(5, 7) : null;
+  }
+  function yearOf(entry) {
+    var d = dateOf(entry);
+    return d ? +d.slice(0, 4) : null;
+  }
+  function monthName(month) { return MONTHS_AR[month - 1] || ''; }
+
+  function todayISO(now) {
+    var d = now ? new Date(now) : new Date();
+    return pad4(d.getFullYear()) + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  /* ---------- validation ---------- */
+  function validateEntry(draft, sources) {
+    var errors = {};
+    var date = normalizeDate(draft.entry_date);
+    if (!date) errors.entry_date = 'اكتب التاريخ صح (يوم/شهر/سنة)';
+    var amount = parseAmount(draft.amount);
+    if (amount == null) errors.amount = 'اكتب المبلغ بالأرقام';
+    else if (amount <= 0) errors.amount = 'المبلغ لازم يكون أكبر من صفر';
+    else if (amount > 99999999) errors.amount = 'المبلغ كبير جداً — راجع الرقم';
+    var sourceId = draft.source_id || '';
+    var found = (sources || []).some(function (s) { return String(s.id) === String(sourceId); });
+    if (!sourceId) errors.source_id = 'اختار المصدر';
+    else if (!found) errors.source_id = 'المصدر ده مش موجود — اختار مصدر تاني';
+    return { ok: Object.keys(errors).length === 0, errors: errors, date: date, amount: amount };
+  }
+
+  /* ---------- totals ---------- */
+  function entriesOfYear(entries, year) {
+    return (entries || []).filter(function (e) { return yearOf(e) === +year; });
+  }
+
+  function sumAmounts(list) {
+    var total = 0;
+    (list || []).forEach(function (e) { total += num(e.amount); });
+    return round2(total);
+  }
+
+  /* Monthly totals for a year: index 0 = January. A month with no entries is null,
+     never 0 — an empty month is "no data", not "zero income". */
+  function monthlyTotals(entries, year) {
+    var out = new Array(12).fill(null);
+    var counts = new Array(12).fill(0);
+    entriesOfYear(entries, year).forEach(function (e) {
+      var m = monthOf(e);
+      if (!m) return;
+      out[m - 1] = round2((out[m - 1] || 0) + num(e.amount));
+      counts[m - 1]++;
+    });
+    return out.map(function (v, i) { return { month: i + 1, total: v, count: counts[i] }; });
+  }
+
+  function bySource(entries, year) {
+    var map = {};
+    entriesOfYear(entries, year).forEach(function (e) {
+      var k = String(e.source_id);
+      map[k] = round2((map[k] || 0) + num(e.amount));
+    });
+    return map;
+  }
+
+  function stats(entries, year) {
+    var months = monthlyTotals(entries, year);
+    var filled = months.filter(function (m) { return m.total !== null; });
+    var yearTotal = round2(filled.reduce(function (a, m) { return a + m.total; }, 0));
+    var average = filled.length ? round2(yearTotal / filled.length) : null;
+    var highest = null, lowest = null;
+    filled.forEach(function (m) {
+      if (!highest || m.total > highest.total) highest = { month: m.month, total: m.total };
+      if (!lowest || m.total < lowest.total) lowest = { month: m.month, total: m.total };
+    });
+    return {
+      year: +year,
+      yearTotal: yearTotal,
+      months: months,
+      monthsWithData: filled.length,
+      average: average,
+      highest: highest,
+      lowest: lowest,
+      bySource: bySource(entries, year),
+      entryCount: entriesOfYear(entries, year).length
+    };
+  }
+
+  /* Month-over-month change. When either month has no data there is no percentage. */
+  function monthChange(entries, year, month) {
+    var months = monthlyTotals(entries, year);
+    var cur = months[month - 1] ? months[month - 1].total : null;
+    var prevMonth = month - 1, prevYear = +year;
+    if (prevMonth === 0) { prevMonth = 12; prevYear = +year - 1; }
+    var prevMonths = prevYear === +year ? months : monthlyTotals(entries, prevYear);
+    var prev = prevMonths[prevMonth - 1] ? prevMonths[prevMonth - 1].total : null;
+    var delta = (cur !== null && prev !== null) ? round2(cur - prev) : null;
+    var pct = (delta !== null && prev > 0) ? round2((delta / prev) * 100) : null;
+    return {
+      current: cur, previous: prev, previousMonth: prevMonth, previousYear: prevYear,
+      delta: delta, pct: pct, hasBoth: delta !== null
+    };
+  }
+
+  /* ---------- chart data ---------- */
+  /* Stacked columns for the year. Segments keep a stable order (source sort order)
+     so colours never move between months. */
+  function stackData(entries, sources, year, hiddenSourceIds) {
+    var hidden = {};
+    (hiddenSourceIds || []).forEach(function (id) { hidden[String(id)] = true; });
+    var ordered = (sources || []).slice();
+    var months = monthlyTotals(entries, year);
+    var rows = months.map(function (m) {
+      var segments = [];
+      var total = 0;
+      var inMonth = entriesOfYear(entries, year).filter(function (e) { return monthOf(e) === m.month; });
+      ordered.forEach(function (s) {
+        if (hidden[String(s.id)]) return;
+        var amt = round2(inMonth.filter(function (e) { return String(e.source_id) === String(s.id); })
+          .reduce(function (a, e) { return a + num(e.amount); }, 0));
+        if (amt > 0) { segments.push({ sourceId: s.id, name: s.name, color: s.color, amount: amt }); total = round2(total + amt); }
+      });
+      return { month: m.month, segments: segments, total: total, hasData: m.total !== null };
+    });
+    var max = 0;
+    rows.forEach(function (r) { if (r.total > max) max = r.total; });
+    return { rows: rows, max: max };
+  }
+
+  /* ---------- filtering ---------- */
+  function matchesQuery(entry, sourceName, q) {
+    if (!q) return true;
+    var needle = toWesternDigits(String(q)).toLowerCase().trim();
+    if (!needle) return true;
+    var hay = [entry.detail, entry.place, entry.notes, entry.person, sourceName,
+      formatEGP(entry.amount), String(entry.entry_date), monthName(monthOf(entry) || 0)]
+      .filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(needle) !== -1;
+  }
+
+  function filterEntries(entries, sources, filter) {
+    var f = filter || {};
+    var byId = {};
+    (sources || []).forEach(function (s) { byId[String(s.id)] = s; });
+    return (entries || []).filter(function (e) {
+      var y = yearOf(e), m = monthOf(e);
+      if (f.year && y !== +f.year) return false;
+      if (f.month && m !== +f.month) return false;
+      if (f.sourceId && String(e.source_id) !== String(f.sourceId)) return false;
+      if (f.from && (dateOf(e) || '') < f.from) return false;
+      if (f.to && (dateOf(e) || '') > f.to) return false;
+      if (f.place && String(e.place || '').toLowerCase().indexOf(String(f.place).toLowerCase()) === -1) return false;
+      var src = byId[String(e.source_id)];
+      if (!matchesQuery(e, src ? src.name : '', f.q)) return false;
+      return true;
+    }).sort(function (a, b) {
+      var da = dateOf(a) || '', db = dateOf(b) || '';
+      if (da !== db) return da < db ? 1 : -1;
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+  }
+
+  /* ---------- months log ---------- */
+  function yearsWithData(entries) {
+    var set = {};
+    (entries || []).forEach(function (e) { var y = yearOf(e); if (y) set[y] = true; });
+    return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
+  }
+
+  function monthLog(entries, sources, marks, year) {
+    var months = monthlyTotals(entries, year);
+    var markMap = {};
+    (marks || []).forEach(function (m) {
+      if (+m.year === +year) markMap[+m.month] = m;
+    });
+    return months.map(function (m) {
+      var mark = markMap[m.month];
+      return {
+        month: m.month,
+        total: m.total,
+        count: m.count,
+        symbols: mark && mark.symbols ? mark.symbols.slice() : [],
+        note: mark ? (mark.note || '') : '',
+        change: m.total !== null ? monthChange(entries, year, m.month) : null
+      };
+    });
+  }
+
+  /* ---------- month marks ---------- */
+  /* A mark is the user's own annotation. It never enters a total. */
+  function markSuggestion(total, average) {
+    if (total == null || !average || average <= 0) return false;
+    return total > average;
+  }
+
+  function normalizeSymbols(list) {
+    var out = [];
+    (list || []).forEach(function (s) {
+      var v = String(s || '').trim();
+      if (v && out.indexOf(v) === -1 && out.length < 12) out.push(v);
+    });
+    return out;
+  }
+
+  /* ---------- CSV ---------- */
+  function csvCell(v) {
+    var s = v == null ? '' : String(v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s; /* keep Excel from running a cell as a formula */
+    if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function toCSV(entries, sources, filter) {
+    var rows = filterEntries(entries, sources, filter || {});
+    var byId = {};
+    (sources || []).forEach(function (s) { byId[String(s.id)] = s; });
+    var lines = [];
+    lines.push(['التاريخ', 'الشهر', 'السنة', 'المصدر', 'التفصيل', 'المبلغ (EGP)',
+      'الجهة / المستشفى / العقار', 'الشخص', 'ملاحظات'].map(csvCell).join(','));
+    rows.forEach(function (e) {
+      var src = byId[String(e.source_id)];
+      lines.push([
+        dateOf(e) || '',
+        monthName(monthOf(e) || 0),
+        yearOf(e) || '',
+        src ? src.name : '',
+        e.detail || '',
+        String(round2(num(e.amount))),
+        e.place || '',
+        e.person || '',
+        e.notes || ''
+      ].map(csvCell).join(','));
+    });
+    var total = round2(rows.reduce(function (a, e) { return a + num(e.amount); }, 0));
+    lines.push('');
+    lines.push([csvCell('الإجمالي'), csvCell(''), csvCell(''), csvCell(''), csvCell(''),
+      csvCell(String(total)), csvCell(''), csvCell(''), csvCell('')].join(','));
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+
+  function csvFilename(scope, year, month) {
+    if (scope === 'month') return 'my-income-' + year + '-' + pad2(month) + '.csv';
+    if (scope === 'year') return 'my-income-' + year + '.csv';
+    return 'my-income-all.csv';
+  }
+
+  /* ---------- misc ---------- */
+  function sortSources(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var sa = a.sort_order == null ? 999 : a.sort_order;
+      var sb = b.sort_order == null ? 999 : b.sort_order;
+      if (sa !== sb) return sa - sb;
+      return String(a.name).localeCompare(String(b.name), 'en');
+    });
+  }
+
+  function sourceName(sources, id) {
+    var found = (sources || []).filter(function (s) { return String(s.id) === String(id); })[0];
+    return found ? found.name : '—';
+  }
+
+  return {
+    MONTHS_AR: MONTHS_AR,
+    DEFAULT_SOURCES: DEFAULT_SOURCES,
+    PALETTE: PALETTE,
+    MARK_SYMBOLS: MARK_SYMBOLS,
+    pickColor: pickColor,
+    parseAmount: parseAmount,
+    round2: round2,
+    num: num,
+    formatEGP: formatEGP,
+    formatShortEGP: formatShortEGP,
+    normalizeDate: normalizeDate,
+    todayISO: todayISO,
+    dateOf: dateOf,
+    monthOf: monthOf,
+    yearOf: yearOf,
+    monthName: monthName,
+    validateEntry: validateEntry,
+    entriesOfYear: entriesOfYear,
+    sumAmounts: sumAmounts,
+    monthlyTotals: monthlyTotals,
+    bySource: bySource,
+    stats: stats,
+    monthChange: monthChange,
+    stackData: stackData,
+    filterEntries: filterEntries,
+    yearsWithData: yearsWithData,
+    monthLog: monthLog,
+    markSuggestion: markSuggestion,
+    normalizeSymbols: normalizeSymbols,
+    toCSV: toCSV,
+    csvFilename: csvFilename,
+    sortSources: sortSources,
+    sourceName: sourceName
+  };
+});

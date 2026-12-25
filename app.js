@@ -1,0 +1,705 @@
+/* My Income — application shell: state, routing, auth, data, actions. */
+(function () {
+  'use strict';
+
+  var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
+  var CFG = window.MY_INCOME_CONFIG || {};
+  var APP_VERSION = '1.0.0';
+  var CACHE_PREFIX = 'mi.cache.v1.';
+
+  var view = document.getElementById('view');
+  var tabs = document.getElementById('tabs');
+  var topbarActions = document.getElementById('topbarActions');
+  var banners = document.getElementById('banners');
+
+  var S = {
+    status: 'boot',            /* setup | auth | loading | ready | stale | error */
+    user: null, email: '',
+    sources: [], details: [], entries: [], marks: [],
+    year: new Date().getFullYear(),
+    month: new Date().getMonth() + 1,
+    view: 'dash',
+    monthView: { year: new Date().getFullYear(), month: new Date().getMonth() + 1 },
+    hidden: [], q: '', focusId: '',
+    loadedAt: null, errorText: '',
+    authMode: 'in', authEmail: '', authError: '', authBusy: false,
+    draft: null, draftErrors: {}, saving: false, saveError: '',
+    exportScope: 'year', version: APP_VERSION,
+    markDraft: null
+  };
+
+  /* ------------------------------------------------------------------ helpers */
+  function online() { return navigator.onLine !== false; }
+
+  function cacheKey() { return CACHE_PREFIX + (S.user ? S.user.id : 'anon'); }
+
+  function saveCache() {
+    try {
+      localStorage.setItem(cacheKey(), JSON.stringify({
+        sources: S.sources, details: S.details, entries: S.entries, marks: S.marks, loadedAt: S.loadedAt
+      }));
+    } catch (e) {}
+  }
+
+  function readCache() {
+    try {
+      var raw = localStorage.getItem(cacheKey());
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.entries)) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+
+  function applyData(d) {
+    S.sources = C.sortSources(d.sources || []);
+    S.details = d.details || [];
+    S.entries = d.entries || [];
+    S.marks = d.marks || [];
+    S.loadedAt = d.loadedAt || new Date().toISOString();
+  }
+
+  /* ------------------------------------------------------------------ deep links
+     The phone's back button moves between screens instead of leaving the app. */
+  var HASH_LOCK = false;
+  var HASH_READY = false;
+
+  function parseHash() {
+    HASH_READY = true;
+    var h = String(location.hash || '').replace(/^#/, '');
+    if (!h) return false;
+    var parts = h.split('/');
+    if (parts[0] === 'month' && parts[1] && parts[2]) {
+      S.monthView = { year: +parts[1], month: +parts[2] };
+      S.year = +parts[1]; S.month = +parts[2];
+      S.view = 'month';
+      return true;
+    }
+    if (['dash', 'months', 'sources', 'settings', 'export', 'entry'].indexOf(parts[0]) !== -1) {
+      S.view = parts[0];
+      return true;
+    }
+    return false;
+  }
+
+  function setHash() {
+    if (!S.user || !HASH_READY) return;
+    var h = S.view === 'month' ? 'month/' + S.monthView.year + '/' + S.monthView.month : S.view;
+    var target = '#' + h;
+    if (location.hash === target) return;
+    HASH_LOCK = true;
+    try { location.hash = target; } catch (e) {}
+    setTimeout(function () { HASH_LOCK = false; }, 0);
+  }
+
+  /* ------------------------------------------------------------------ render */
+  function render() {
+    var html = '';
+    var signedIn = !!S.user;
+
+    if (S.status === 'setup') {
+      html = V.setup();
+      tabs.hidden = true;
+      topbarActions.innerHTML = '';
+    } else if (!signedIn) {
+      html = V.auth(S);
+      tabs.hidden = true;
+      topbarActions.innerHTML = '';
+    } else {
+      tabs.hidden = false;
+      topbarActions.innerHTML =
+        '<button class="icon-btn" data-action="refresh" type="button" aria-label="تحديث">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>';
+
+      if (S.status === 'loading' && !S.entries.length && !S.sources.length) html = loadingView();
+      else if (S.status === 'error' && !S.entries.length) html = errorView();
+      else {
+        switch (S.view) {
+          case 'months': html = V.months(S); break;
+          case 'month': html = V.monthDetail(S); break;
+          case 'entry': html = V.entry(S); break;
+          case 'sources': html = V.sources(S); break;
+          case 'settings': html = V.settings(S); break;
+          case 'export': html = V.exportView(S); break;
+          default: html = V.dash(S);
+        }
+      }
+    }
+
+    view.innerHTML = html;
+    renderBanners();
+    updateTabs();
+    U.runCountUps(view);
+    if (S.focusId) {
+      var el = document.getElementById(S.focusId);
+      if (el) {
+        el.focus();
+        if (el.setSelectionRange && typeof el.value === 'string') {
+          try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+        }
+      }
+    }    centerSelectedChip();
+    setHash();
+  }
+
+  /* Keep the chosen year/month chip visible on a narrow phone. */
+  function centerSelectedChip() {
+    var chip = view.querySelector('.chips .chip.on');
+    if (!chip) return;
+    try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+  }
+
+  function loadingView() {
+    return '<section class="section"><div class="card"><div class="row" style="gap:10px">' +
+      V.sun(40) + '<div><b>بيحمّل بياناتك…</b><div class="small muted">لحظة واحدة</div></div></div>' +
+      '<div class="skeleton" style="margin-top:16px"></div>' +
+      '<div class="skeleton" style="margin-top:10px;width:70%"></div>' +
+      '<div class="skeleton" style="margin-top:10px;width:85%"></div>' +
+      '</div></section>';
+  }
+
+  function errorView() {
+    return '<section class="section"><div class="card">' +
+      '<div class="empty">' + V.sun(56) + '<h3>مش قادر أجيب البيانات</h3><p>' + U.esc(S.errorText || '') + '</p></div>' +
+      '<button class="btn primary block" data-action="refresh" type="button">جرّب تاني</button>' +
+      '<button class="btn ghost block" data-action="sign-out" type="button" style="margin-top:8px">تسجيل الخروج</button>' +
+      '</div></section>';
+  }
+
+  function renderBanners() {
+    var out = '';
+    if (S.user && !online()) {
+      out += '<div class="banner warn">أوفلاين — التعديلات مش هتتحفظ لحد ما النت يرجع.' +
+        (S.loadedAt ? ' اللي شايفه من آخر مزامنة ' + U.ago(S.loadedAt) + '.' : '') + '</div>';
+    } else if (S.user && S.status === 'stale') {
+      out += '<div class="banner warn">مش قادر أحدّث من السيرفر. اللي شايفه بيانات آخر مزامنة ' +
+        U.ago(S.loadedAt) + ' — مش محدّثة.</div>';
+    }
+    banners.innerHTML = out;
+  }
+
+  function updateTabs() {
+    var map = { dash: 'dash', months: 'months', month: 'months', entry: 'add', sources: 'sources', settings: 'settings', export: 'settings' };
+    var active = map[S.view] || 'dash';
+    Array.prototype.forEach.call(tabs.querySelectorAll('.tab'), function (b) {
+      var v = b.getAttribute('data-view');
+      b.classList.toggle('on', v === active || (active === 'add' && b.classList.contains('tab-add')));
+    });
+  }
+
+  /* ------------------------------------------------------------------ auth */
+  function boot() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY ||
+      String(CFG.SUPABASE_URL).indexOf('PASTE') === 0 ||
+      String(CFG.SUPABASE_ANON_KEY).indexOf('PASTE') === 0) {
+      S.status = 'setup'; render(); return;
+    }
+    if (!DB.configure(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)) {
+      S.status = 'setup'; render(); return;
+    }
+    DB.onChange(function (event, session) {
+      if (event === 'SIGNED_OUT') { S.user = null; S.status = 'auth'; render(); }
+      else if (event === 'SIGNED_IN' && session && session.user && (!S.user || S.user.id !== session.user.id)) {
+        startSession(session.user);
+      }
+    });
+    DB.getUser().then(function (user) {
+      if (user) startSession(user);
+      else { S.status = 'auth'; render(); }
+    }).catch(function () { S.status = 'auth'; render(); });
+
+    window.addEventListener('hashchange', function () {
+      if (HASH_LOCK) return;
+      if (parseHash()) render();
+    });
+    window.addEventListener('online', function () { renderBanners(); if (S.user) loadData(); });
+    window.addEventListener('offline', function () { renderBanners(); });
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installPrompt = e; });
+  }
+
+  function startSession(user) {
+    var same = S.user && S.user.id === user.id;
+    S.user = user;
+    S.email = user.email || '';
+    var cached = readCache();
+    if (cached && !same) { applyData(cached); S.status = 'ready'; }
+    else if (!same) { S.status = 'loading'; }
+    render();
+    loadData(same);
+  }
+
+  function loadData(quiet) {
+    if (!S.user) return;
+    if (!quiet) { if (!S.entries.length) S.status = 'loading'; }
+    render();
+    return DB.load().then(function (d) {
+      applyData(d);
+      S.status = 'ready';
+      S.errorText = '';
+      saveCache();
+      parseHash();
+      render();
+      return ensureDefaults();
+    }).catch(function (err) {
+      S.errorText = DB.describe(err);
+      if (!S.entries.length && !S.sources.length) S.status = 'error';
+      else S.status = 'stale';
+      render();
+    });
+  }
+
+  /* An account created before the schema ran has no default sources yet. */
+  function ensureDefaults() {
+    var have = S.sources.map(function (s) { return s.name; });
+    var missing = C.DEFAULT_SOURCES.filter(function (d) { return have.indexOf(d.name) === -1; });
+    if (!missing.length || !online()) return Promise.resolve();
+    return Promise.all(missing.map(function (d, i) {
+      return DB.addSource({ name: d.name, color: d.color, is_default: true, sort_order: i + 1 }).catch(function () { return null; });
+    })).then(function () { return loadData(true); });
+  }
+
+  function doAuth(form) {
+    var email = (form.email.value || '').trim();
+    var pass = form.password.value || '';
+    S.authEmail = email;
+    S.authError = '';
+    if (!email || email.indexOf('@') === -1) { S.authError = 'اكتب الإيميل صح.'; render(); return; }
+    if (pass.length < 6) { S.authError = 'الباسورد 6 حروف أو أرقام على الأقل.'; render(); return; }
+    if (!online()) { S.authError = 'محتاج إنترنت عشان تسجّل الدخول.'; render(); return; }
+    S.authBusy = true; render();
+
+    var p = S.authMode === 'up' ? DB.signUp(email, pass) : DB.signIn(email, pass);
+    p.then(function (res) {
+      S.authBusy = false;
+      if (res && res.needsConfirm) {
+        S.authError = 'اتعمل حساب، لكن Supabase بيطلب تأكيد الإيميل. افتح الرسالة اللي وصلت على ' + email + ' ودوس التأكيد، وبعدها سجّل الدخول.';
+        S.authMode = 'in';
+        render();
+        return;
+      }
+      var user = res && res.user ? res.user : res;
+      if (user && user.id) startSession(user);
+      else { S.authError = 'حصلت مشكلة في تسجيل الدخول. جرّب تاني.'; render(); }
+    }).catch(function (err) {
+      S.authBusy = false;
+      S.authError = DB.describe(err);
+      render();
+    });
+  }
+
+  function signOut() {
+    try { localStorage.removeItem(cacheKey()); } catch (e) {}
+    S.user = null; S.email = ''; S.sources = []; S.entries = []; S.marks = []; S.details = [];
+    S.status = 'auth'; S.view = 'dash';
+    DB.signOut();
+    render();
+  }
+
+  /* ------------------------------------------------------------------ entries */
+  function openEntry(opts) {
+    var o = opts || {};
+    var d = { entry_date: C.todayISO(), source_id: '', detail: '', amount: '', place: '', person: '', notes: '' };
+    if (o.id) {
+      var e = S.entries.filter(function (x) { return String(x.id) === String(o.id); })[0];
+      if (!e) return;
+      d = {
+        id: e.id, entry_date: C.dateOf(e) || C.todayISO(), source_id: e.source_id,
+        detail: e.detail || '', amount: String(e.amount), place: e.place || '',
+        person: e.person || '', notes: e.notes || ''
+      };
+    } else {
+      if (o.year && o.month) {
+        var y = o.year, m = ('0' + o.month).slice(-2);
+        var today = C.todayISO();
+        d.entry_date = (today.slice(0, 7) === y + '-' + m) ? today : y + '-' + m + '-01';
+      }
+      if (o.sourceId) d.source_id = o.sourceId;
+    }
+    S.draft = d; S.draftErrors = {}; S.saveError = '';
+    S.view = 'entry';
+    render();
+    var el = document.getElementById('amount');
+    if (el && !o.id) el.focus();
+  }
+
+  function readEntryForm(form) {
+    return {
+      id: S.draft && S.draft.id,
+      entry_date: form.entry_date.value,
+      source_id: form.source_id.value,
+      detail: form.detail.value,
+      amount: form.amount.value,
+      place: form.place.value,
+      person: form.person.value,
+      notes: form.notes.value
+    };
+  }
+
+  function saveEntry(form) {
+    var draft = readEntryForm(form);
+    var check = C.validateEntry(draft, S.sources);
+    S.draft = draft;
+    S.draftErrors = check.errors;
+    S.saveError = '';
+    if (!check.ok) { render(); return; }
+    if (!online()) { S.saveError = 'محتاج إنترنت عشان تحفظ.'; render(); return; }
+
+    var row = {
+      entry_date: check.date, source_id: draft.source_id, detail: draft.detail,
+      amount: check.amount, place: draft.place, person: draft.person, notes: draft.notes
+    };
+    S.saving = true; render();
+    var p = draft.id ? DB.updateEntry(draft.id, row) : DB.addEntry(row);
+    p.then(function (saved) {
+      S.saving = false;
+      if (draft.id) {
+        S.entries = S.entries.map(function (e) { return String(e.id) === String(saved.id) ? saved : e; });
+      } else {
+        S.entries = [saved].concat(S.entries);
+      }
+      saveCache();
+      U.toast(draft.id ? 'اتعدّل' : 'اتحفظ', 'good');
+      S.monthView = { year: C.yearOf(saved), month: C.monthOf(saved) };
+      S.year = C.yearOf(saved); S.month = C.monthOf(saved);
+      S.view = 'month';
+      S.draft = null;
+      render();
+    }).catch(function (err) {
+      S.saving = false;
+      S.saveError = DB.describe(err);
+      render();
+    });
+  }
+
+  function confirmDeleteEntry(id) {
+    var e = S.entries.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!e) return;
+    U.openSheet('تأكيد الحذف',
+      '<div class="notice">هتحذف سجل <b>' + U.esc(fmtPlain(e.amount)) + ' ج.م</b> — ' +
+      U.esc(C.sourceName(S.sources, e.source_id)) + ' — ' + U.esc(C.dateOf(e) || '') + '.</div>' +
+      '<button class="btn danger block" data-action="confirm-del-entry" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+  }
+
+  function fmtPlain(n) { return C.formatEGP(n); }
+
+  function deleteEntry(id) {
+    if (!online()) { U.toast('محتاج إنترنت عشان تحذف.', 'bad'); return; }
+    DB.deleteEntry(id).then(function () {
+      S.entries = S.entries.filter(function (e) { return String(e.id) !== String(id); });
+      saveCache();
+      U.closeSheet();
+      U.toast('اتحذف', 'good');
+      if (S.view === 'entry') { S.view = 'month'; S.draft = null; }
+      render();
+    }).catch(function (err) { U.closeSheet(); U.toast(DB.describe(err), 'bad'); });
+  }
+
+  /* ------------------------------------------------------------------ sources */
+  function addSource(form) {
+    var name = (form.name.value || '').trim();
+    if (!name) { U.toast('اكتب اسم المصدر', 'bad'); return; }
+    if (S.sources.some(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })) {
+      U.toast('الاسم ده موجود بالفعل', 'bad'); return;
+    }
+    if (!online()) { U.toast('محتاج إنترنت.', 'bad'); return; }
+    var color = C.pickColor(S.sources.map(function (s) { return s.color; }));
+    var order = S.sources.reduce(function (a, s) { return Math.max(a, s.sort_order || 0); }, 10) + 1;
+    DB.addSource({ name: name, color: color, is_default: false, sort_order: order }).then(function (saved) {
+      S.sources = C.sortSources(S.sources.concat([saved]));
+      saveCache(); U.toast('اتضاف المصدر', 'good'); render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function renameSource(id) {
+    var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!s || s.is_default) return;
+    U.openSheet('اسم المصدر',
+      '<div class="field"><label>الاسم</label><input id="newName" type="text" value="' + U.esc(s.name) + '"></div>' +
+      '<button class="btn primary block" data-action="save-rename" data-id="' + U.esc(id) + '" type="button">حفظ</button>');
+    var el = document.getElementById('newName');
+    if (el) { el.focus(); el.select(); }
+  }
+
+  function colorSource(id) {
+    var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!s || s.is_default) return;
+    U.openSheet('لون المصدر',
+      '<div class="swatches">' + C.PALETTE.map(function (c) {
+        return '<button type="button" class="swatch-btn ' + (c.toLowerCase() === String(s.color).toLowerCase() ? 'on' : '') + '"' +
+          ' style="background:' + c + '" data-action="save-color" data-id="' + U.esc(id) + '" data-color="' + c + '" aria-label="' + c + '"></button>';
+      }).join('') + '</div>');
+  }
+
+  function deleteSource(id) {
+    var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!s) return;
+    if (s.is_default) { U.toast('المصادر الستة الأساسية مش بتتمسح.', 'bad'); return; }
+    var used = S.entries.filter(function (e) { return String(e.source_id) === String(id); }).length;
+    if (used) { U.toast('فيه ' + used + ' سجل على المصدر ده — انقلهم الأول أو غيّر اسمه.', 'bad'); return; }
+    U.openSheet('حذف مصدر',
+      '<div class="notice">هتحذف «' + U.esc(s.name) + '». مش هيأثر على أي سجل.</div>' +
+      '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+  }
+
+  function detailsSheet(id) {
+    var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!s) return;
+    var mine = (S.details || []).filter(function (d) { return String(d.source_id) === String(id); });
+    U.openSheet('تفاصيل «' + s.name + '»',
+      (mine.length ? mine.map(function (d) {
+        return '<div class="row between"><span>' + U.esc(d.name) + '</span>' +
+          '<button class="icon-btn sm" data-action="del-detail" data-id="' + U.esc(d.id) + '" data-source="' + U.esc(id) + '" type="button" aria-label="حذف">×</button></div>';
+      }).join('') : '<div class="small muted">مفيش تفاصيل فرعية لسه.</div>') +
+      '<div class="divider"></div>' +
+      '<div class="inline-form"><input id="newDetail" type="text" placeholder="تفصيل جديد" autocomplete="off">' +
+      '<button class="btn primary sm" data-action="add-detail" data-source="' + U.esc(id) + '" type="button">أضف</button></div>' +
+      '<div class="notice">التفاصيل بتظهر كاقتراحات في شاشة إضافة الدخل — تقدر تكتب أي تفصيل تاني وقتها.</div>');
+  }
+
+  /* ------------------------------------------------------------------ marks */
+  function openMarks(year, month) {
+    U.openSheet('علامات ' + C.monthName(month) + ' ' + year, V.marksSheet(S, year, month));
+    S.markDraft = { year: +year, month: +month, symbols: currentMarkSymbols(year, month) };
+  }
+
+  function currentMarkSymbols(year, month) {
+    var m = (S.marks || []).filter(function (x) { return +x.year === +year && +x.month === +month; })[0];
+    return m && m.symbols ? m.symbols.slice() : [];
+  }
+
+  function toggleSymbol(sym) {
+    if (!S.markDraft) return;
+    var i = S.markDraft.symbols.indexOf(sym);
+    if (i === -1) S.markDraft.symbols.push(sym); else S.markDraft.symbols.splice(i, 1);
+    var btn = document.querySelector('[data-action="toggle-symbol"][data-symbol="' + sym + '"]');
+    if (btn) btn.classList.toggle('on', S.markDraft.symbols.indexOf(sym) !== -1);
+  }
+
+  function saveMarks(year, month) {
+    var symbols = C.normalizeSymbols(S.markDraft ? S.markDraft.symbols : currentMarkSymbols(year, month));
+    var noteEl = document.getElementById('markNote');
+    var note = noteEl ? noteEl.value.trim() : '';
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ العلامات.', 'bad'); return; }
+    DB.saveMark(+year, +month, symbols, note).then(function (saved) {
+      S.marks = S.marks.filter(function (m) { return !(+m.year === +year && +m.month === +month); }).concat([saved]);
+      saveCache();
+      U.closeSheet();
+      U.toast(symbols.length ? 'العلامات اتحفظت' : 'العلامات اتشالت', 'good');
+      render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function clearMarks(year, month) {
+    if (!online()) { U.toast('محتاج إنترنت.', 'bad'); return; }
+    DB.deleteMark(+year, +month).then(function () {
+      S.marks = S.marks.filter(function (m) { return !(+m.year === +year && +m.month === +month); });
+      saveCache(); U.closeSheet(); U.toast('اتشالت', 'good'); render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  /* ------------------------------------------------------------------ export */
+  function doExport() {
+    var scope = S.exportScope || 'year';
+    var year = S.year, month = S.month;
+    var yEl = document.querySelector('[data-input="export-year"]');
+    var mEl = document.querySelector('[data-input="export-month"]');
+    if (yEl) year = +yEl.value;
+    if (mEl) month = +mEl.value;
+    var filter = scope === 'all' ? {} : (scope === 'year' ? { year: year } : { year: year, month: month });
+    var csv = C.toCSV(S.entries, S.sources, filter);
+    var rows = C.filterEntries(S.entries, S.sources, filter).length;
+    if (!rows) { U.toast('مفيش سجلات في المدى ده.', 'bad'); return; }
+    U.download(C.csvFilename(scope, year, month), csv, 'text/csv');
+    U.toast('الملف نزل — فيه ' + rows + ' سجل. خليه في مكان خاص.', 'good');
+  }
+
+  /* ------------------------------------------------------------------ actions */
+  document.addEventListener('click', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('[data-action]') : null;
+    if (!el) return;
+    var a = el.getAttribute('data-action');
+    var d = el.dataset || {};
+
+    switch (a) {
+      case 'nav': S.view = d.view; S.focusId = ''; render(); break;
+      case 'set-year': S.year = +d.year; S.focusId = ''; render(); break;
+      case 'set-month': S.month = +d.month; S.focusId = ''; render(); break;
+      case 'open-month': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
+      case 'new-entry': openEntry(d); break;
+      case 'edit-entry': openEntry({ id: d.id }); break;
+      case 'del-entry': confirmDeleteEntry(d.id); break;
+      case 'confirm-del-entry': deleteEntry(d.id); break;
+      case 'cancel-entry': S.draft = null; S.view = 'month'; render(); break;
+      case 'auth-mode': S.authMode = d.mode; S.authError = ''; render(); break;
+      case 'forgot': {
+        var emEl = document.getElementById('email');
+        var em = (emEl && emEl.value || S.authEmail || '').trim();
+        if (!em || em.indexOf('@') === -1) {
+          S.authError = 'اكتب إيميلك فوق الأول، وبعدين دوس «نسيت الباسورد؟».';
+          render();
+          break;
+        }
+        S.authError = '';
+        DB.resetPassword(em, location.origin + location.pathname).then(function () {
+          S.authError = 'بعتنالك إيميل فيه رابط تغيير الباسورد على ' + em + '. بص في الـ Spam كمان لو مش لاقيه.';
+          render();
+        }).catch(function (err) {
+          S.authError = DB.describe(err);
+          render();
+        });
+        break;
+      }
+      case 'toggle-source': {
+        var id = String(d.source);
+        var i = S.hidden.indexOf(id);
+        if (i === -1) S.hidden.push(id); else S.hidden.splice(i, 1);
+        render();
+        break;
+      }
+      case 'seg': {
+        var month = +d.month, srcId = d.source;
+        var seg = C.stackData(S.entries, S.sources, S.year, S.hidden).rows[month - 1]
+          .segments.filter(function (x) { return String(x.sourceId) === String(srcId); })[0];
+        var info = document.getElementById('chartInfo');
+        if (info && seg) {
+          info.innerHTML = '<span class="swatch" style="background:' + U.esc(seg.color) + '"></span>' +
+            '<span>' + U.esc(C.monthName(month)) + ' — ' + U.esc(seg.name) + '</span>' +
+            '<span class="amt">' + C.formatEGP(seg.amount) + ' ج.م</span>';
+        }
+        break;
+      }
+      case 'col': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
+      case 'edit-marks': openMarks(+d.year, +d.month); break;
+      case 'toggle-symbol': toggleSymbol(d.symbol); break;
+      case 'save-marks': saveMarks(+d.year, +d.month); break;
+      case 'clear-marks': clearMarks(+d.year, +d.month); break;
+      case 'marks-manager': {
+        U.openSheet('علامات الشهور', V.marksManager(S));
+        break;
+      }
+      case 'open-marks': {
+        var y = +(document.getElementById('markYear') || {}).value || S.year;
+        var m = +(document.getElementById('markMonth') || {}).value || S.month;
+        openMarks(y, m);
+        break;
+      }
+      case 'rename-source': renameSource(d.id); break;
+      case 'color-source': colorSource(d.id); break;
+      case 'del-source': deleteSource(d.id); break;
+      case 'edit-details': detailsSheet(d.id); break;
+      case 'add-detail': {
+        var input = document.getElementById('newDetail');
+        var name = input ? input.value.trim() : '';
+        if (!name) return;
+        DB.addDetail({ source_id: d.source, name: name }).then(function (saved) {
+          S.details = S.details.concat([saved]);
+          saveCache();
+          detailsSheet(d.source);
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'del-detail': {
+        DB.deleteDetail(d.id).then(function () {
+          S.details = S.details.filter(function (x) { return String(x.id) !== String(d.id); });
+          saveCache();
+          if (d.source) detailsSheet(d.source); else U.closeSheet();
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'save-rename': {
+        var el2 = document.getElementById('newName');
+        var nm = el2 ? el2.value.trim() : '';
+        if (!nm) { U.toast('اكتب اسم', 'bad'); return; }
+        DB.updateSource(d.id, { name: nm }).then(function (saved) {
+          S.sources = C.sortSources(S.sources.map(function (s) { return String(s.id) === String(saved.id) ? saved : s; }));
+          saveCache(); U.closeSheet(); U.toast('اتغيّر', 'good'); render();
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'save-color': {
+        DB.updateSource(d.id, { color: d.color }).then(function (saved) {
+          S.sources = C.sortSources(S.sources.map(function (s) { return String(s.id) === String(saved.id) ? saved : s; }));
+          saveCache(); U.closeSheet(); render();
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'confirm-del-source': {
+        DB.deleteSource(d.id).then(function () {
+          S.sources = S.sources.filter(function (s) { return String(s.id) !== String(d.id); });
+          S.details = S.details.filter(function (x) { return String(x.source_id) !== String(d.id); });
+          saveCache(); U.closeSheet(); U.toast('اتحذف', 'good'); render();
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'export-scope': S.exportScope = d.scope; render(); break;
+      case 'do-export': doExport(); break;
+      case 'export-month': {
+        var csv = C.toCSV(S.entries, S.sources, { year: +d.year, month: +d.month });
+        U.download(C.csvFilename('month', +d.year, +d.month), csv, 'text/csv');
+        U.toast('نزل ملف الشهر. خليه في مكان خاص.', 'good');
+        break;
+      }
+      case 'refresh': loadData(true); break;
+      case 'sign-out': signOut(); break;
+      case 'close-sheet': U.closeSheet(); break;
+      case 'install': {
+        if (S.installPrompt) { S.installPrompt.prompt(); S.installPrompt = null; }
+        else {
+          U.openSheet('تثبيت التطبيق',
+            '<div class="notice">على أندرويد: من قائمة المتصفح (⋮) اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».<br><br>' +
+            'على آيفون: من Safari دوس زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</div>');
+        }
+        break;
+      }
+      default: break;
+    }
+  });
+
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    var kind = form.getAttribute && form.getAttribute('data-form');
+    if (!kind) return;
+    ev.preventDefault();
+    if (kind === 'auth') doAuth(form);
+    else if (kind === 'entry') saveEntry(form);
+    else if (kind === 'source') addSource(form);
+  });
+
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (!el || !el.getAttribute) return;
+    if (el.id === 'source_id') {
+      var list = document.getElementById('detailList');
+      if (list) {
+        var opts = V.detailOptions(S, el.value);
+        list.innerHTML = opts.map(function (x) { return '<option value="' + U.esc(x) + '"></option>'; }).join('');
+      }
+    }
+  });
+
+  document.addEventListener('input', function (ev) {
+    var el = ev.target;
+    if (!el || !el.getAttribute) return;
+    if (el.getAttribute('data-input') === 'q') {
+      S.q = el.value;
+      S.focusId = 'q';
+      debouncedSearch();
+    }
+  });
+
+  var debouncedSearch = U.debounce(function () {
+    if (S.view === 'months') render();
+  }, 320);
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && U.sheetOpen()) U.closeSheet();
+  });
+
+  /* ------------------------------------------------------------------ start */
+  boot();
+})();

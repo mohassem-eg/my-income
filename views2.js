@@ -1,0 +1,266 @@
+/* My Income — views: entry form, sources, settings, export, month marks. */
+(function (root) {
+  'use strict';
+
+  var C = root.Core, U = root.UI, V = root.Views;
+  var esc = U.esc, fmt = U.fmt;
+
+  /* ============================ entry form ============================ */
+  function entry(S) {
+    var d = S.draft || {};
+    var err = S.draftErrors || {};
+    var editing = !!d.id;
+    var details = detailOptions(S, d.source_id);
+
+    return '<section class="section fade-up">' +
+      '<div class="row between" style="margin-bottom:10px">' +
+      '<h1>' + (editing ? 'تعديل دخل' : 'إضافة دخل') + '</h1>' +
+      '<button class="icon-btn" data-action="cancel-entry" type="button" aria-label="إغلاق">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+      '</div>' +
+      '<form class="form" data-form="entry" novalidate>' +
+
+      '<div class="field ' + (err.amount ? 'err' : '') + '">' +
+      '<label for="amount">المبلغ</label>' +
+      '<div class="amount-wrap">' +
+      '<input class="amount-input" id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="0" value="' + esc(d.amount || '') + '" enterkeyhint="done">' +
+      '<span class="suffix">ج.م</span>' +
+      '</div>' +
+      (err.amount ? '<span class="error">' + esc(err.amount) + '</span>' : '<span class="hint">اكتب الرقم زي ما هو — بدون أي مبالغ افتراضية.</span>') +
+      '</div>' +
+
+      '<div class="field ' + (err.source_id ? 'err' : '') + '">' +
+      '<label for="source_id">المصدر</label>' +
+      '<select id="source_id" name="source_id">' +
+      '<option value="">— اختار —</option>' +
+      S.sources.map(function (s) {
+        return '<option value="' + esc(s.id) + '"' + (String(d.source_id) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+      }).join('') +
+      '</select>' +
+      (err.source_id ? '<span class="error">' + esc(err.source_id) + '</span>' : '') +
+      '</div>' +
+
+      '<div class="field">' +
+      '<label for="detail">التفصيل الفرعي</label>' +
+      '<input id="detail" name="detail" type="text" autocomplete="off" list="detailList" placeholder="مثال: Clinic، Dar Misr، Tubal ligation…" value="' + esc(d.detail || '') + '">' +
+      '<datalist id="detailList">' + details.map(function (x) { return '<option value="' + esc(x) + '"></option>'; }).join('') + '</datalist>' +
+      '<span class="hint">اختياري — تقدر تكتب أي حاجة، أو تختار من تفاصيل المصدر.</span>' +
+      '</div>' +
+
+      '<div class="field ' + (err.entry_date ? 'err' : '') + '">' +
+      '<label for="entry_date">التاريخ</label>' +
+      '<input id="entry_date" name="entry_date" type="date" value="' + esc(d.entry_date || C.todayISO()) + '">' +
+      (err.entry_date ? '<span class="error">' + esc(err.entry_date) + '</span>' : '<span class="hint">الشهر والسنة بيتحددوا من التاريخ.</span>') +
+      '</div>' +
+
+      '<div class="field">' +
+      '<label for="place">الجهة / المستشفى / العقار</label>' +
+      '<input id="place" name="place" type="text" autocomplete="off" placeholder="اختياري" value="' + esc(d.place || '') + '">' +
+      '</div>' +
+
+      '<div class="field">' +
+      '<label for="person">الشخص / الطرف</label>' +
+      '<input id="person" name="person" type="text" autocomplete="off" placeholder="اختياري" value="' + esc(d.person || '') + '">' +
+      '</div>' +
+
+      '<div class="field">' +
+      '<label for="notes">ملاحظات</label>' +
+      '<textarea id="notes" name="notes" placeholder="اختياري">' + esc(d.notes || '') + '</textarea>' +
+      '</div>' +
+
+      (S.saveError ? '<div class="notice warn">' + esc(S.saveError) + '</div>' : '') +
+
+      '<button class="btn primary block" type="submit" ' + (S.saving ? 'disabled' : '') + '>' +
+      (S.saving ? 'بيتحفظ…' : (editing ? 'حفظ التعديل' : 'حفظ')) + '</button>' +
+      (editing ? '<button class="btn danger block" type="button" data-action="del-entry" data-id="' + esc(d.id) + '">حذف السجل</button>' : '') +
+      '<button class="btn ghost block" type="button" data-action="cancel-entry">إلغاء</button>' +
+      '</form></section>';
+  }
+
+  function detailOptions(S, sourceId) {
+    var set = [];
+    (S.details || []).forEach(function (x) {
+      if (!sourceId || String(x.source_id) === String(sourceId)) set.push(x.name);
+    });
+    (S.entries || []).forEach(function (e) {
+      if (e.detail && (!sourceId || String(e.source_id) === String(sourceId))) set.push(e.detail);
+    });
+    var out = [];
+    set.forEach(function (x) { if (x && out.indexOf(x) === -1) out.push(x); });
+    return out.slice(0, 40);
+  }
+
+  /* ============================ sources ============================ */
+  function sources(S) {
+    var st = C.stats(S.entries, S.year);
+    var rows = C.sortSources(S.sources).map(function (s) {
+      var mine = (S.details || []).filter(function (d) { return String(d.source_id) === String(s.id); });
+      var count = S.entries.filter(function (e) { return String(e.source_id) === String(s.id); }).length;
+      var total = st.bySource[String(s.id)] || 0;
+      return '<div class="src-card">' +
+        '<div class="row between">' +
+        '<div class="row" style="gap:9px;min-width:0">' +
+        '<span class="swatch" style="width:12px;height:12px;border-radius:4px;background:' + esc(s.color) + '"></span>' +
+        '<div style="min-width:0">' +
+        '<div style="font-weight:800;font-size:14px">' + esc(s.name) + (s.is_default ? ' <span class="tiny muted">· أساسي</span>' : '') + '</div>' +
+        '<div class="tiny muted">' + count + ' سجل · ' + fmt(total) + ' ج.م في ' + S.year + '</div>' +
+        '</div></div>' +
+        '<div class="row" style="gap:6px">' +
+        '<button class="icon-btn sm" data-action="edit-details" data-id="' + esc(s.id) + '" type="button" aria-label="التفاصيل الفرعية">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg></button>' +
+        (s.is_default ? '' :
+          '<button class="icon-btn sm" data-action="rename-source" data-id="' + esc(s.id) + '" type="button" aria-label="تغيير الاسم">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+          '<button class="icon-btn sm" data-action="color-source" data-id="' + esc(s.id) + '" type="button" aria-label="اللون">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9.5" r="1.4" fill="currentColor"/><circle cx="15" cy="9.5" r="1.4" fill="currentColor"/><circle cx="9.5" cy="15" r="1.4" fill="currentColor"/></svg></button>' +
+          '<button class="icon-btn sm" data-action="del-source" data-id="' + esc(s.id) + '" type="button" aria-label="حذف">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>') +
+        '</div></div>' +
+        (mine.length ? '<div style="margin-top:9px">' + mine.map(function (d) {
+          return '<span class="detail-chip">' + esc(d.name) +
+            '<button type="button" data-action="del-detail" data-id="' + esc(d.id) + '" aria-label="حذف التفصيل">×</button></span>';
+        }).join('') + '</div>' : '') +
+        '</div>';
+    }).join('');
+
+    return '<section class="section fade-up">' +
+      '<div class="section-title"><span>مصادر الدخل</span><span class="tiny muted">' + S.sources.length + ' مصدر</span></div>' +
+      '<div class="card">' + rows + '</div>' +
+      '<div class="notice" style="margin-top:12px">المصادر الستة الأساسية أسماؤها ثابتة زي ما اتفقنا. أي مصدر تضيفه إنت تقدر تغيّر اسمه ولونه أو تمسحه.</div>' +
+      '</section>' +
+      '<section class="section fade-up d1">' +
+      '<div class="section-title"><span>مصدر جديد</span></div>' +
+      '<form class="form" data-form="source">' +
+      '<div class="field"><label for="srcName">اسم المصدر</label>' +
+      '<input id="srcName" name="name" type="text" placeholder="مثال: Consulting" autocomplete="off"></div>' +
+      '<button class="btn primary block" type="submit">أضف المصدر</button>' +
+      '</form></section>';
+  }
+
+  /* ============================ settings ============================ */
+  function settings(S) {
+    var totalEntries = S.entries.length;
+    return '<section class="section fade-up">' +
+      '<div class="card">' +
+      '<div class="row" style="gap:12px">' +
+      '<div class="avatar">' + esc((S.email || '?').slice(0, 1).toUpperCase()) + '</div>' +
+      '<div style="min-width:0"><div style="font-weight:800;font-size:13.5px;direction:ltr;text-align:start">' + esc(S.email || '—') + '</div>' +
+      '<div class="tiny muted">حسابك — بياناتك لوحدك</div></div>' +
+      '</div>' +
+      '<div class="divider"></div>' +
+      '<div class="kv"><span>آخر مزامنة</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
+      '<div class="kv"><span>السجلات</span><span>' + totalEntries + '</span></div>' +
+      '<div class="kv"><span>المصادر</span><span>' + S.sources.length + '</span></div>' +
+      '</div></section>' +
+
+      '<section class="section fade-up d1">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>البيانات</span></div>' +
+      '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
+      '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
+      '<button class="btn block ghost" data-action="marks-manager" type="button" style="margin-top:8px">علامات الشهور</button>' +
+      '</div></section>' +
+
+      '<section class="section fade-up d2">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>التطبيق</span></div>' +
+      '<div class="kv"><span>الإصدار</span><span>' + esc(S.version || '1.0.0') + '</span></div>' +
+      '<div class="kv"><span>العملة</span><span>جنيه مصري (EGP)</span></div>' +
+      '<div class="notice" style="margin-top:10px;line-height:1.8">' +
+      'التطبيق ده بيسجل الدخل بس — مش المصروفات. العلامات التعبيرية على الشهور مش بتدخل في أي حساب.' +
+      '</div>' +
+      '<button class="btn block ghost" data-action="install" type="button" style="margin-top:10px">تثبيت التطبيق على الشاشة</button>' +
+      '<button class="btn block danger" data-action="sign-out" type="button" style="margin-top:10px">تسجيل الخروج</button>' +
+      '</div></section>';
+  }
+
+  /* ============================ export ============================ */
+  function exportView(S) {
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(S.year) === -1) years.push(S.year);
+    years.sort(function (a, b) { return b - a; });
+    var scope = S.exportScope || 'year';
+
+    return '<section class="section fade-up">' +
+      '<h1 style="margin-bottom:12px">تصدير</h1>' +
+      '<div class="card">' +
+      '<div class="section-title"><span>اختار المدى</span></div>' +
+      '<div class="chips" style="margin-bottom:12px">' +
+      ['month', 'year', 'all'].map(function (k) {
+        var label = k === 'month' ? 'شهر' : k === 'year' ? 'سنة' : 'كل البيانات';
+        return '<button class="chip ' + (scope === k ? 'on' : '') + '" data-action="export-scope" data-scope="' + k + '" type="button">' + label + '</button>';
+      }).join('') +
+      '</div>' +
+      (scope !== 'all' ?
+        '<div class="field" style="margin-bottom:10px"><label>السنة</label><select data-input="export-year">' +
+        years.map(function (y) { return '<option value="' + y + '"' + (y === S.year ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
+        '</select></div>' : '') +
+      (scope === 'month' ?
+        '<div class="field" style="margin-bottom:10px"><label>الشهر</label><select data-input="export-month">' +
+        C.MONTHS_AR.map(function (n, i) { return '<option value="' + (i + 1) + '"' + ((i + 1) === S.month ? ' selected' : '') + '>' + n + '</option>'; }).join('') +
+        '</select></div>' : '') +
+      '<div class="notice warn">الملف فيه بيانات مالية شخصية. خليه على جهازك أو في مكان خاص بيك، ومتبعتوش لحد.</div>' +
+      '<button class="btn primary block" data-action="do-export" type="button" style="margin-top:12px">نزّل ملف CSV</button>' +
+      '<div class="small muted" style="margin-top:10px;line-height:1.7">الملف بيفتح في Excel بالعربي، وفيه التاريخ والمصدر والتفصيل والمبلغ والجهة والملاحظات، وفي آخره صف الإجمالي.</div>' +
+      '</div></section>' +
+      '<section class="section"><button class="btn block ghost" data-action="nav" data-view="settings" type="button">رجوع</button></section>';
+  }
+
+  /* ============================ month marks sheet ============================ */
+  function marksSheet(S, year, month) {
+    var mark = (S.marks || []).filter(function (m) { return +m.year === +year && +m.month === +month; })[0];
+    var picked = mark && mark.symbols ? mark.symbols.slice() : [];
+    var st = C.stats(S.entries, year);
+    var mTotal = st.months[month - 1] ? st.months[month - 1].total : null;
+    var suggest = C.markSuggestion(mTotal, st.average);
+
+    return '<div class="row between"><b>' + C.monthName(month) + ' ' + year + '</b>' +
+      '<span class="small muted">' + (mTotal == null ? 'لا توجد بيانات' : fmt(mTotal) + ' ج.م') + '</span></div>' +
+      (suggest ? '<div class="notice warn">دخل الشهر ده أعلى من متوسط شهورك في ' + year + '. تحب تحطله علامة؟ (اقتراح بس — مش هيتحفظ غير لما توافق)</div>' : '') +
+      '<div class="field"><label>الرموز</label>' +
+      '<div class="chips" style="flex-wrap:wrap" id="markPicker">' +
+      C.MARK_SYMBOLS.map(function (sym) {
+        return '<button type="button" class="chip ' + (picked.indexOf(sym) !== -1 ? 'on' : '') + '" data-action="toggle-symbol" data-symbol="' + esc(sym) + '">' + sym + '</button>';
+      }).join('') +
+      '</div>' +
+      '<span class="hint">تقدر تختار أكتر من رمز للشهر الواحد.</span></div>' +
+      '<div class="field"><label for="markNote">ملاحظة (اختياري)</label>' +
+      '<textarea id="markNote" placeholder="مثال: شهر عمليات كتير">' + esc(mark ? mark.note || '' : '') + '</textarea></div>' +
+      '<div class="notice">الرموز والملاحظات للعرض بس — مش بتأثر على أي إجمالي أو حساب.</div>' +
+      '<button class="btn primary block" data-action="save-marks" data-year="' + year + '" data-month="' + month + '" type="button">حفظ العلامات</button>' +
+      (mark ? '<button class="btn ghost block" data-action="clear-marks" data-year="' + year + '" data-month="' + month + '" type="button">مسح علامات الشهر</button>' : '');
+  }
+
+  function marksManager(S) {
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(S.year) === -1) years.push(S.year);
+    var marked = (S.marks || []).slice().sort(function (a, b) {
+      if (+b.year !== +a.year) return +b.year - +a.year;
+      return +b.month - +a.month;
+    });
+    return '<div class="field"><label>اختار شهر تحطله علامة</label>' +
+      '<div class="row" style="gap:8px">' +
+      '<select id="markYear" style="flex:1">' + years.map(function (y) {
+        return '<option value="' + y + '"' + (y === S.year ? ' selected' : '') + '>' + y + '</option>';
+      }).join('') + '</select>' +
+      '<select id="markMonth" style="flex:1">' + C.MONTHS_AR.map(function (n, i) {
+        return '<option value="' + (i + 1) + '"' + ((i + 1) === S.month ? ' selected' : '') + '>' + n + '</option>';
+      }).join('') + '</select>' +
+      '</div></div>' +
+      '<button class="btn primary block" data-action="open-marks" type="button">افتح العلامات</button>' +
+      '<div class="divider"></div>' +
+      '<div class="section-title"><span>شهور عليها علامات</span></div>' +
+      (marked.length ? marked.map(function (m) {
+        return '<div class="kv"><span>' + C.monthName(+m.month) + ' ' + m.year + ' ' + esc((m.symbols || []).join(' ')) + '</span>' +
+          '<button class="btn sm ghost" data-action="edit-marks" data-year="' + m.year + '" data-month="' + m.month + '" type="button">تعديل</button></div>';
+      }).join('') : '<div class="small muted">لسه مفيش شهور عليها علامات.</div>');
+  }
+
+  V.entry = entry;
+  V.sources = sources;
+  V.settings = settings;
+  V.exportView = exportView;
+  V.marksSheet = marksSheet;
+  V.marksManager = marksManager;
+  V.detailOptions = detailOptions;
+})(typeof window !== 'undefined' ? window : globalThis);

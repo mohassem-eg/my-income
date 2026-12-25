@@ -1,0 +1,208 @@
+/* My Income — data layer.
+   Talks to Supabase with the public (publishable / anon) key only.
+   Every row is filtered by Row Level Security on the server; the client never
+   holds an admin key and never decides who may read what. */
+(function (root) {
+  'use strict';
+
+  var client = null;
+  var cfg = { url: '', key: '' };
+  var listeners = [];
+
+  function hasConfig() {
+    return !!(cfg.url && cfg.key &&
+      cfg.url.indexOf('http') === 0 &&
+      cfg.key.length > 20);
+  }
+
+  function configure(url, key) {
+    cfg.url = String(url || '').trim().replace(/\/+$/, '');
+    cfg.key = String(key || '').trim();
+    if (!hasConfig()) return false;
+    if (client) return true;
+    if (!root.supabase || !root.supabase.createClient) return false;
+    client = root.supabase.createClient(cfg.url, cfg.key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    client.auth.onAuthStateChange(function (event, session) {
+      listeners.forEach(function (fn) { try { fn(event, session); } catch (e) {} });
+    });
+    return true;
+  }
+
+  function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
+
+  function getUser() {
+    if (!client) return Promise.resolve(null);
+    return client.auth.getUser().then(function (r) {
+      return (r && r.data && r.data.user) || null;
+    }).catch(function () { return null; });
+  }
+
+  function signIn(email, password) {
+    return client.auth.signInWithPassword({ email: email, password: password })
+      .then(function (r) {
+        if (r.error) throw r.error;
+        return r.data.user;
+      });
+  }
+
+  function signUp(email, password) {
+    return client.auth.signUp({ email: email, password: password })
+      .then(function (r) {
+        if (r.error) throw r.error;
+        /* With "Confirm email" on, Supabase returns a user but no session. */
+        var needsConfirm = !r.data.session;
+        return { user: r.data.user, needsConfirm: needsConfirm };
+      });
+  }
+
+  function signOut() {
+    if (!client) return Promise.resolve();
+    return client.auth.signOut().catch(function () {});
+  }
+
+  function resetPassword(email, redirectTo) {
+    return client.auth.resetPasswordForEmail(email, { redirectTo: redirectTo })
+      .then(function (r) { if (r.error) throw r.error; return true; });
+  }
+
+  /* ---------------- data ---------------- */
+
+  function unwrap(promise) {
+    return promise.then(function (r) {
+      if (r.error) throw r.error;
+      return r.data;
+    });
+  }
+
+  function load() {
+    var started = Date.now();
+    return Promise.all([
+      unwrap(client.from('income_sources').select('*').order('sort_order', { ascending: true })),
+      unwrap(client.from('source_details').select('*').order('sort_order', { ascending: true })),
+      unwrap(client.from('income_entries').select('*').order('entry_date', { ascending: false }).limit(20000)),
+      unwrap(client.from('month_marks').select('*'))
+    ]).then(function (r) {
+      return {
+        sources: r[0] || [],
+        details: r[1] || [],
+        entries: r[2] || [],
+        marks: r[3] || [],
+        loadedAt: new Date().toISOString(),
+        ms: Date.now() - started
+      };
+    });
+  }
+
+  function addEntry(row) {
+    return unwrap(client.from('income_entries').insert(clean(row)).select().single());
+  }
+
+  function updateEntry(id, patch) {
+    return unwrap(client.from('income_entries').update(clean(patch)).eq('id', id).select().single());
+  }
+
+  function deleteEntry(id) {
+    return unwrap(client.from('income_entries').delete().eq('id', id).select());
+  }
+
+  function addSource(row) {
+    return unwrap(client.from('income_sources').insert(clean(row)).select().single());
+  }
+
+  function updateSource(id, patch) {
+    return unwrap(client.from('income_sources').update(clean(patch)).eq('id', id).select().single());
+  }
+
+  function deleteSource(id) {
+    return unwrap(client.from('income_sources').delete().eq('id', id).select());
+  }
+
+  function addDetail(row) {
+    return unwrap(client.from('source_details').insert(clean(row)).select().single());
+  }
+
+  function deleteDetail(id) {
+    return unwrap(client.from('source_details').delete().eq('id', id).select());
+  }
+
+  function saveMark(year, month, symbols, note) {
+    return unwrap(client.from('month_marks')
+      .upsert({ year: year, month: month, symbols: symbols || [], note: note || '' },
+        { onConflict: 'user_id,year,month' })
+      .select().single());
+  }
+
+  function deleteMark(year, month) {
+    return unwrap(client.from('month_marks').delete().eq('year', year).eq('month', month).select());
+  }
+
+  /* Blank strings become null so the database stays clean; amounts stay numeric. */
+  function clean(row) {
+    var out = {};
+    Object.keys(row || {}).forEach(function (k) {
+      var v = row[k];
+      if (typeof v === 'string') { v = v.trim(); if (v === '') { out[k] = null; return; } }
+      out[k] = v;
+    });
+    return out;
+  }
+
+  /* ---------------- error text ---------------- */
+
+  function describe(err) {
+    var msg = String((err && (err.message || err.error_description || err.msg)) || err || '');
+    var code = String((err && (err.code || err.status)) || '');
+    var low = msg.toLowerCase();
+    if (!navigator.onLine) return 'مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرّب تاني.';
+    if (low.indexOf('invalid login credentials') !== -1) return 'الإيميل أو الباسورد مش صح.';
+    if (low.indexOf('email not confirmed') !== -1) return 'الحساب محتاج تأكيد الإيميل الأول.';
+    if (low.indexOf('user already registered') !== -1 || low.indexOf('already been registered') !== -1) {
+      return 'فيه حساب بالإيميل ده بالفعل — دوس «دخول» بدل «إنشاء حساب».';
+    }
+    if (low.indexOf('password should be at least') !== -1) return 'الباسورد قصير — لازم 6 حروف أو أرقام على الأقل.';
+    if (low.indexOf('unable to validate email') !== -1 || low.indexOf('invalid email') !== -1) {
+      return 'الإيميل مش مكتوب صح.';
+    }
+    if (low.indexOf('rate limit') !== -1 || low.indexOf('too many') !== -1 || code === '429') {
+      return 'محاولات كتير في وقت قصير. استنى شوية وجرّب تاني.';
+    }
+    if (low.indexOf('row-level security') !== -1) {
+      return 'السيرفر رفض العملية: مش من حق الحساب ده يكتب الصف ده.';
+    }
+    if (low.indexOf('source does not belong') !== -1) {
+      return 'المصدر ده مش تابع لحسابك. اختار مصدر من عندك.';
+    }
+    if (low.indexOf('duplicate key') !== -1) return 'الاسم ده موجود بالفعل.';
+    if (low.indexOf('failed to fetch') !== -1 || low.indexOf('networkerror') !== -1 ||
+      low.indexOf('load failed') !== -1) {
+      return 'مش قادر أوصل للسيرفر. اتأكد من الإنترنت وجرّب تاني.';
+    }
+    if (low.indexOf('jwt') !== -1) return 'الجلسة انتهت. سجّل الدخول تاني.';
+    return msg || 'حصل خطأ غير متوقع. جرّب تاني.';
+  }
+
+  root.DB = {
+    configure: configure,
+    hasConfig: hasConfig,
+    onChange: onChange,
+    getUser: getUser,
+    signIn: signIn,
+    signUp: signUp,
+    signOut: signOut,
+    resetPassword: resetPassword,
+    load: load,
+    addEntry: addEntry,
+    updateEntry: updateEntry,
+    deleteEntry: deleteEntry,
+    addSource: addSource,
+    updateSource: updateSource,
+    deleteSource: deleteSource,
+    addDetail: addDetail,
+    deleteDetail: deleteDetail,
+    saveMark: saveMark,
+    deleteMark: deleteMark,
+    describe: describe
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
