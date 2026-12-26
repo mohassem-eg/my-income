@@ -122,17 +122,22 @@
     });
   }
 
+  /* These two write and then the caller re-reads the table. They never ask the
+     write itself to hand a row back: an upsert can land while the returned
+     representation comes back empty, and treating that as a failure left a
+     pinned line and its slot both holding the amount. */
   function saveExpenseItem(userId, year, month, slot, label, amount, pinned) {
-    return unwrap(client.from('expense_items')
-      .upsert({ user_id: userId, year: year, month: month, slot: slot, label: label || '',
-        amount: amount || 0, pinned: !!pinned }, { onConflict: 'user_id,year,month,slot' })
-      .select().single());
+    var row = { user_id: userId, year: year, month: month, slot: slot, label: label || '',
+      amount: amount || 0, pinned: !!pinned };
+    return client.from('expense_items')
+      .upsert(row, { onConflict: 'user_id,year,month,slot' })
+      .then(function (r) { if (r.error) throw r.error; return row; });
   }
 
   function updateExpenseItem(userId, year, month, slot, patch) {
-    return unwrap(client.from('expense_items').update(clean(patch))
+    return client.from('expense_items').update(clean(patch))
       .eq('user_id', userId).eq('year', year).eq('month', month).eq('slot', slot)
-      .select().single());
+      .then(function (r) { if (r.error) throw r.error; return true; });
   }
 
   function saveZakatYear(userId, year, base, rate) {

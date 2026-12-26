@@ -539,8 +539,10 @@
     var yearIncome = C.yearSummary(S.entries, S.expenses, year);
     var yearExpenses = 0;
     st.items.forEach(function (r) { if (+r.year === year) yearExpenses += (C.parseAmount(r.amount) || 0); });
-    var savedMonth = monthIncome.income === null ? null : C.round2(monthIncome.income - board.total);
-    var savedYear = C.round2(yearIncome.income - C.round2(yearExpenses));
+    var monthHasFigures = (board.lines || []).some(function (l) { return l.amount !== null && l.amount !== undefined; });
+    var yearHasFigures = st.items.some(function (r) { return +r.year === year && (C.parseAmount(r.amount) || 0) > 0; });
+    var savedMonth = (monthIncome.income === null || !monthHasFigures) ? null : C.round2(monthIncome.income - board.total);
+    var savedYear = (yearIncome.income === null || !yearHasFigures) ? null : C.round2(yearIncome.income - C.round2(yearExpenses));
 
     var line = function (l) {
       var carried = l.carried ? ' carried' : '';
@@ -550,7 +552,7 @@
           : '<span class="ex-name fixed">' + esc(l.label) +
             (l.pinned ? '<button class="ex-unpin" data-action="exp-unpin" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل التثبيت">✕</button>' : '') +
             '</span>') +
-        '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+        '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
         (l.amount === null || l.amount === undefined || !l.amount ? '' : String(l.amount)) + '">' +
         (l.editableLabel
           ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
@@ -594,7 +596,7 @@
       '<div class="section-title"><span>السنة ' + year + '</span></div>' +
       '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? '—' : fmt(yearIncome.income)) + ' ج.م</span></div>' +
       '<div class="kv"><span>مصاريف السنة</span><span>' + fmt(C.round2(yearExpenses)) + ' ج.م</span></div>' +
-      '<div class="kv"><span>اللي حوشته في السنة</span><span>' + fmt(savedYear) + ' ج.م</span></div>' +
+      '<div class="kv"><span>اللي حوشته في السنة</span><span>' + (savedYear === null ? '—' : fmt(savedYear) + ' ج.م') + '</span></div>' +
       '</div></section>';
   }
 
@@ -623,7 +625,7 @@
 
       '<div class="card">' +
       '<div class="field"><label>المبلغ الذي تُحسب عليه الزكاة لهذا العام</label>' +
-      '<input class="amount-input" id="zkBase" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+      '<input class="amount-input" id="zkBase" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
       (sum.base ? String(sum.base) : '') + '"></div>' +
       '<div class="field"><label>النسبة ٪</label>' +
       '<input class="amount-input" id="zkRate" type="text" inputmode="decimal" dir="ltr" placeholder="٪" value="' +
@@ -653,7 +655,7 @@
         return '<div class="zk-row">' +
           '<span class="zk-m">' + C.monthName(m.month) + '</span>' +
           '<input class="zk-payee" data-month="' + m.month + '" type="text" placeholder="لمين دفعت" value="' + esc(m.payee) + '">' +
-          '<input class="zk-amt" data-month="' + m.month + '" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+          '<input class="zk-amt" data-month="' + m.month + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
           (m.amount ? String(m.amount) : '') + '">' +
           '</div>';
       }).join('') +

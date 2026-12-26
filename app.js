@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.6.4';
+  var APP_VERSION = '1.6.5';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -425,17 +425,17 @@
     var v = expValues(slot);
     if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var key = 'c' + Date.now().toString(36);
-    DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, key, v.label, v.amount, true)
-      .then(function (saved) {
-        S.expItems.items = (S.expItems.items || []).concat([saved]);
-        return DB.updateExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, { label: '', amount: 0 })
-          .then(function (cleared) {
-            S.expItems.items = S.expItems.items.filter(function (r) { return r.id !== cleared.id; }).concat([cleared]);
-          });
-      })
-      .then(function () { U.toast('اتثبت — هيبقى بند ثابت', 'good'); render(); })
-      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+    var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
+    /* Empty the slot first, then write the repeating line, then re-read the table.
+       If the second write ever failed the amount would sit in both places and the
+       month total would count it twice, so the order and the re-read both matter. */
+    DB.updateExpenseItem(uid, y, m, slot, { label: '', amount: 0 })
+      .then(function () { return DB.saveExpenseItem(uid, y, m, key, v.label, v.amount, true); })
+      .then(function () { return loadExpenseItems(); })
+      .then(function () { U.toast('اتثبت — هيبقى بند ثابت', 'good'); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); loadExpenseItems(); });
   }
 
   function unpinExpenseSlot(slot) {
