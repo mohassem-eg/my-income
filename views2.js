@@ -102,8 +102,8 @@
         '<div class="row" style="gap:9px;min-width:0">' +
         '<span class="swatch" style="width:12px;height:12px;border-radius:4px;background:' + esc(s.color) + '"></span>' +
         '<div style="min-width:0">' +
-        '<div style="font-weight:800;font-size:14px">' + esc(C.displayName(s.name)) + (s.is_default ? ' <span class="tiny muted">· أساسي</span>' : '') + '</div>' +
-        '<div class="tiny muted">' + count + ' سجل · ' + fmt(total) + ' ج.م في ' + S.year + '</div>' +
+        '<div class="sc-name" style="font-weight:900;font-size:16.5px">' + esc(C.displayName(s.name)) + (s.is_default ? ' <span class="tiny muted">· أساسي</span>' : '') + '</div>' +
+        '<div class="tiny muted sc-sub" style="font-size:12.5px">' + count + ' سجل · ' + fmt(total) + ' ج.م في ' + S.year + '</div>' +
         '</div></div>' +
         '<div class="row" style="gap:6px">' +
         '<button class="icon-btn sm" data-action="edit-details" data-id="' + esc(s.id) + '" type="button" aria-label="التفاصيل الفرعية">' +

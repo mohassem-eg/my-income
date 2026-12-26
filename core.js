@@ -466,12 +466,18 @@
         var hits = matchEntries(inMonth, src, label);
         hits.forEach(function (h) { used[String(h.id)] = true; });
         var sum = hits.reduce(function (a, h) { return a + num(h.amount); }, 0);
+        var ordered = hits.slice().sort(function (a, b) {
+          return String(dateOf(a) || '').localeCompare(String(dateOf(b) || ''));
+        });
         return {
           key: String(src.id) + '|' + (label === null ? '' : label),
           label: label,
           sourceId: src.id,
           entryId: hits.length ? hits[0].id : null,
           entryIds: hits.map(function (h) { return h.id; }),
+          /* every amount on this line, one box each, so two operations in one
+             month are two numbers he can see and edit separately */
+          entries: ordered.map(function (h) { return { id: h.id, amount: num(h.amount) }; }),
           amount: hits.length ? round2(sum) : null,
           entryDate: hits.length ? dateOf(hits[0]) : null,
           carried: false
@@ -591,6 +597,47 @@
       inserts: ops.filter(function (o) { return o.kind === 'insert'; }).length,
       updates: ops.filter(function (o) { return o.kind === 'update'; }).length,
       deletes: ops.filter(function (o) { return o.kind === 'delete'; }).length };
+  }
+
+  /* The sheet with every amount as its own box: the ones already saved, plus the
+     empty boxes he added with «+». boxValues is keyed by box id. */
+  function sheetPlanBoxes(sheet, boxValues, extraCounts) {
+    var vals = boxValues || {}, extra = extraCounts || {};
+    var ops = [], total = 0;
+    (sheet.blocks || []).forEach(function (b) {
+      b.lines.forEach(function (l) {
+        var mine = (l.entries || []);
+        var lineTotal = 0;
+        mine.forEach(function (e, i) {
+          var id = l.key + '#' + i;
+          var raw = Object.prototype.hasOwnProperty.call(vals, id)
+            ? vals[id] : (e.amount === null || e.amount === undefined ? '' : String(e.amount));
+          if (String(raw).trim() === '') { ops.push({ kind: 'delete', entryId: e.id, line: l }); return; }
+          var v = parseAmount(raw);
+          if (v === null) { ops.push({ kind: 'delete', entryId: e.id, line: l }); return; }
+          lineTotal += v;
+          if (round2(v) !== round2(e.amount)) ops.push({ kind: 'update', entryId: e.id, line: l, amount: v });
+        });
+        /* a line with nothing saved yet always shows one empty box */
+        var blanks = (extra[l.key] || 0) + (mine.length ? 0 : 1);
+        for (var j = 0; j < blanks; j++) {
+          var bid = l.key + '#n' + j;
+          var raw2 = vals[bid];
+          if (raw2 === undefined || String(raw2).trim() === '') continue;
+          var v2 = parseAmount(raw2);
+          if (v2 === null) continue;
+          lineTotal += v2;
+          ops.push({ kind: 'insert', line: l, amount: v2 });
+        }
+        total += lineTotal;
+      });
+    });
+    return {
+      ops: ops, total: round2(total),
+      inserts: ops.filter(function (o) { return o.kind === 'insert'; }).length,
+      updates: ops.filter(function (o) { return o.kind === 'update'; }).length,
+      deletes: ops.filter(function (o) { return o.kind === 'delete'; }).length
+    };
   }
 
   /* ---------- months log ---------- */
@@ -984,6 +1031,7 @@
     matchEntries: matchEntries,
     DETAIL_ALIASES: DETAIL_ALIASES,
     sheetPlan: sheetPlan,
+    sheetPlanBoxes: sheetPlanBoxes,
     expenseOf: expenseOf,
     expenseMonths: expenseMonths,
     expenseStats: expenseStats,

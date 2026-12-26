@@ -346,6 +346,46 @@
       '</div></div>';
   }
 
+  /* ============================================================ landing */
+  /* The opening screen he asked for: one coloured box per section. Bright and
+     simple; the numbers come from the same data the sections use. */
+  function landingView(S) {
+    var st = C.monthSummary(S.entries, S.sources, S.expenses, S.monthView.year, S.monthView.month);
+    var ex = C.expenseBoard((S.expItems && S.expItems.items) || [], S.monthView.year, S.monthView.month);
+    var z = S.zakat || { years: [], payments: [], entries: [] };
+    var zs = C.zakatSummary(z.years, z.payments, S.zakatYear || new Date().getFullYear(),
+      z.entriesReady === false ? null : (z.entries || []));
+    var ys = C.yearSummary(S.entries, S.expenses, S.monthView.year);
+    var tiles = [
+      { view: 'home', cls: 't-green', label: 'الدخل', value: fmt(st.total), sub: C.monthName(S.monthView.month),
+        icon: '<path d="M12 3v18M17 6.5C17 4.6 14.8 3.5 12 3.5S7 4.6 7 6.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>' },
+      { view: 'zakat', cls: 't-purple', label: 'الزكاة', value: fmt(zs.remaining), sub: 'فاضل',
+        icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/>' },
+      { view: 'expenses', cls: 't-pink', label: 'مصاريفي', value: fmt(ex.total), sub: C.monthName(S.monthView.month),
+        icon: '<path d="M4 5h13a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2V5z"/><path d="M4 17h15"/>' },
+      { view: 'sources', cls: 't-blue', label: 'مصادر', value: String((S.sources || []).length), sub: 'مصدر',
+        icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/>' },
+      { view: 'reports', cls: 't-amber', label: 'التقارير', value: fmt(ys.income), sub: 'السنة ' + S.monthView.year,
+        icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
+      { view: 'settings', cls: 't-slate', label: 'الإعدادات', value: '', sub: 'الحساب والتحديث',
+        icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21"/>' }
+    ];
+    return '<section class="section fade-up landing">' +
+      '<div class="land-hero">' + sunSvg(58) +
+      '<div class="lh-text"><b>My Income and Zakat</b><span>اختار القسم اللي عايزه</span></div></div>' +
+      '<div class="land-grid">' +
+      tiles.map(function (t) {
+        return '<button class="ltile ' + t.cls + '" data-action="nav" data-view="' + t.view + '" type="button">' +
+          '<span class="lt-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+          'stroke-linecap="round" stroke-linejoin="round">' + t.icon + '</svg></span>' +
+          '<span class="lt-lbl">' + t.label + '</span>' +
+          (t.value ? '<span class="lt-val">' + t.value + '</span>' : '') +
+          '<span class="lt-sub">' + t.sub + '</span>' +
+          '</button>';
+      }).join('') +
+      '</div></section>';
+  }
+
   /* ============================================================ month sheet */
   function val(values, key, fallback) {
     if (values && Object.prototype.hasOwnProperty.call(values, key)) return values[key];
@@ -354,20 +394,40 @@
 
   var LINE_LABELS = { 'Eman': 'كشوفات العيادة + التحويلات (إيمان)' };
 
-  function amountInput(line, values, source) {
-    var v = val(values, line.key, line.amount === null ? '' : line.amount);
-    var filled = String(v).trim() !== '';
-    var typedHere = !!(values && Object.prototype.hasOwnProperty.call(values, line.key));
-    var carried = !!(line.carried && !typedHere);
-    return '<div class="ml-line">' +
+  /* Every amount on a line is its own box. «+» adds another one for the same
+     line, so two operations in one month are two numbers, not one. */
+  function amountInput(line, values, source, extra) {
+    var vals = values || {};
+    var boxes = (line.entries || []).map(function (e, i) {
+      var id = line.key + '#' + i;
+      var v = Object.prototype.hasOwnProperty.call(vals, id)
+        ? vals[id] : (e.amount === null || e.amount === undefined ? '' : String(e.amount));
+      return { id: id, value: v };
+    });
+    /* a line with nothing saved yet still shows one box to type into, and the
+       boxes he adds continue from there (never reusing an id) */
+    var blanks = (extra || 0) + (boxes.length ? 0 : 1);
+    for (var j = 0; j < blanks; j++) {
+      var bid = line.key + '#n' + j;
+      boxes.push({ id: bid, value: Object.prototype.hasOwnProperty.call(vals, bid) ? vals[bid] : '' });
+    }
+    var carried = !!line.carried;
+    var many = boxes.length > 1;
+    return '<div class="ml-line' + (many ? ' many' : '') + '">' +
       (line.label
         ? '<span class="ml-lbl">' + esc(line.label) + '</span>'
         : '<span class="ml-lbl' + (source && LINE_LABELS[source.name] ? '' : ' muted') + '">' +
           esc((source && LINE_LABELS[source.name]) || 'المبلغ') + '</span>') +
-      '<input class="ml-amt ' + (filled ? 'has' : '') + (carried ? ' carried' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
-      (carried ? ' title="من الشهر اللي فات"' : '') +
-      ' data-line="' + esc(line.key) + '" value="' + esc(v) + '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">' +
-      '</div>';
+      '<div class="ml-boxes" data-wrap="' + esc(line.key) + '">' +
+      boxes.map(function (bx) {
+        var filled = String(bx.value).trim() !== '';
+        return '<input class="ml-amt ' + (filled ? 'has' : '') + (carried ? ' carried' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
+          (carried ? ' title="من الشهر اللي فات"' : '') +
+          ' data-box="' + esc(bx.id) + '" data-line="' + esc(line.key) + '" value="' + esc(bx.value) +
+          '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">';
+      }).join('') +
+      '<button class="ml-addbox" type="button" data-action="add-box" data-key="' + esc(line.key) + '" aria-label="ضيف مبلغ">+</button>' +
+      '</div></div>';
   }
 
   function isPinned(b, S) {
@@ -409,7 +469,7 @@
           '<span class="ml-name">' + esc(C.displayName(b.source.name)) + '</span>' + pinButtons(b, S) + '</div>' +
           '<div class="ml-sub">' + esc(DESCRIPTORS[b.source.name] || '') + '</div>' +
           '<div class="ml-table">' +
-          b.lines.map(function (l) { return amountInput(l, values, b.source); }).join('') +
+          b.lines.map(function (l) { return amountInput(l, values, b.source, (S.extraBoxes || {})[l.key] || 0); }).join('') +
           '<div class="ml-total-row"><span>Total ' + esc(C.displayName(b.source.name)) + '</span>' +
           '<b class="ml-sum' + (b.total ? '' : ' empty') + '" data-sum-for="' + esc(b.source.id) + '">' + (b.total ? fmt(b.total) : '—') + '</b></div>' +
           '</div></div>';
@@ -452,21 +512,32 @@
 
   function refreshSheetTotals(S) {
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
-    var plan = C.sheetPlan(sheet, S.sheetValues || {});
+    var plan = C.sheetPlanBoxes(sheet, S.sheetBoxes || {}, S.extraBoxes || {});
     var el = document.getElementById('sheetSubtotal');
     if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';
-    sheet.blocks.forEach(function (b) {
-      if (!b.split) return;
-      var sum = 0;
+    var perLine = {};
+    (sheet.blocks || []).forEach(function (b) {
       b.lines.forEach(function (l) {
-        var v = (S.sheetValues || {})[l.key];
-        var typed = (v === undefined || String(v).trim() === '') ? l.amount : C.parseAmount(v);
-        sum += typed || 0;
+        var sum = 0;
+        (l.entries || []).forEach(function (e, i) {
+          var id = l.key + '#' + i;
+          var v = Object.prototype.hasOwnProperty.call(S.sheetBoxes || {}, id)
+            ? S.sheetBoxes[id] : (e.amount === null || e.amount === undefined ? '' : String(e.amount));
+          sum += String(v).trim() === '' ? 0 : (C.parseAmount(v) || 0);
+        });
+        var blanks = ((S.extraBoxes || {})[l.key] || 0) + ((l.entries || []).length ? 0 : 1);
+        for (var j = 0; j < blanks; j++) {
+          var bid = l.key + '#n' + j;
+          var rv = (S.sheetBoxes || {})[bid];
+          sum += (rv === undefined || String(rv).trim() === '') ? 0 : (C.parseAmount(rv) || 0);
+        }
+        perLine[l.key] = C.round2(sum);
       });
       var node = document.querySelector('[data-sum-for="' + b.source.id + '"]');
       if (node) {
-        node.textContent = sum ? fmt(C.round2(sum)) : '—';
-        node.className = 'ml-sum' + (sum ? '' : ' empty');
+        var t = b.lines.reduce(function (x, l) { return x + (perLine[l.key] || 0); }, 0);
+        node.textContent = t ? fmt(C.round2(t)) : '—';
+        node.className = 'ml-sum' + (t ? '' : ' empty');
       }
     });
     return plan;
@@ -688,6 +759,7 @@
   }
 
   V.home = home;
+  V.landing = landingView;
   V.pinTemplates = pinTemplates;
   V.zakatView = zakatView;
   V.expensesView = expensesView;

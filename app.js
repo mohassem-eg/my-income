@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.6.8';
+  var APP_VERSION = '1.7.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -29,7 +29,7 @@
     sources: [], details: [], entries: [], marks: [], expenses: [],
     year: new Date().getFullYear(),
     month: new Date().getMonth() + 1,
-    view: 'dash',
+    view: 'landing',
     monthView: { year: new Date().getFullYear(), month: new Date().getMonth() + 1 },
     hidden: [], q: '', focusId: '',
     loadedAt: null, errorText: '',
@@ -132,6 +132,7 @@
       else if (S.status === 'error' && !S.entries.length) html = errorView();
       else {
         switch (S.view) {
+          case 'landing': html = V.landing(S); break;
           case 'months': html = V.months(S); break;
           case 'month': html = V.monthDetails(S); break;
           case 'sheet': html = V.monthSheet(S); break;
@@ -238,7 +239,7 @@
   }
 
   function updateTabs() {
-    var map = { dash: 'dash', home: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
+    var map = { landing: 'landing', home: 'dash', dash: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
       reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings',
       zakat: 'zakat', expenses: 'expenses' };
     var active = map[S.view] || 'dash';
@@ -677,7 +678,7 @@
       S.importPreview = null;
       S.importText = '';
       return loadData(true).then(function () {
-        S.view = 'dash';
+        S.view = 'landing';
         U.toast('اتحفظت ' + p.rows.length + ' سجل', 'good');
         render();
       });
@@ -924,23 +925,49 @@
     S.sheetYear = y;
     S.sheetMonth = m;
     S.sheetValues = {};
+    S.sheetBoxes = {};
+    S.extraBoxes = {};
     S.view = 'sheet';
     render();
   }
 
   function collectSheetValues() {
     var out = {};
-    Array.prototype.forEach.call(view.querySelectorAll('[data-line]'), function (el) {
-      out[el.getAttribute('data-line')] = el.value;
+    Array.prototype.forEach.call(view.querySelectorAll('[data-box]'), function (el) {
+      out[el.getAttribute('data-box')] = el.value;
     });
     return out;
   }
 
+  /* A new box is added into the page itself, so nothing he already typed is
+     re-rendered or lost. The id continues the #n0, #n1… series of that line. */
+  function addSheetBox(key) {
+    var wrap = document.querySelector('.ml-boxes[data-wrap="' + key.replace(/"/g, '') + '"]');
+    if (!wrap) return;
+    var blanks = Array.prototype.filter.call(wrap.querySelectorAll('[data-box]'), function (el) {
+      return /#n\d+$/.test(el.getAttribute('data-box'));
+    }).length;
+    var box = document.createElement('input');
+    box.className = 'ml-amt';
+    box.type = 'text';
+    box.inputMode = 'decimal';
+    box.dir = 'ltr';
+    box.placeholder = '—';
+    box.setAttribute('data-box', key + '#n' + blanks);
+    box.setAttribute('data-line', key);
+    box.setAttribute('aria-label', 'مبلغ');
+    var btn = wrap.querySelector('[data-action="add-box"]');
+    wrap.insertBefore(box, btn || null);
+    S.extraBoxes = S.extraBoxes || {};
+    S.extraBoxes[key] = blanks + 1;
+    if (box.focus) box.focus();
+  }
+
   function saveSheet() {
     var values = collectSheetValues();
-    S.sheetValues = values;
+    S.sheetBoxes = values;
     var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
-    var plan = C.sheetPlan(sheet, values);
+    var plan = C.sheetPlanBoxes(sheet, values, S.extraBoxes || {});
     if (!plan.ops.length) { U.toast('مفيش حاجة اتغيرت', 'good'); return; }
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var bad = Object.keys(values).filter(function (k) {
@@ -966,14 +993,8 @@
       return today.slice(0, 7) === year + '-' + ('0' + month).slice(-2) ? today : year + '-' + ('0' + month).slice(-2) + '-01';
     })();
     var work = plan.ops.map(function (op) {
-      var ids = (op.line.entryIds && op.line.entryIds.length ? op.line.entryIds : [op.line.entryId]).filter(Boolean);
-      if (op.kind === 'delete') return Promise.all(ids.map(function (id) { return DB.deleteEntry(id); }));
-      if (op.kind === 'update') {
-        /* one line can be fed by two old rows (the merged rent line): fold them into one */
-        return DB.updateEntry(op.line.entryId, { amount: op.amount }).then(function () {
-          return Promise.all(ids.slice(1).map(function (id) { return DB.deleteEntry(id); }));
-        });
-      }
+      if (op.kind === 'delete') return DB.deleteEntry(op.entryId);
+      if (op.kind === 'update') return DB.updateEntry(op.entryId, { amount: op.amount });
       return DB.addEntry({
         entry_date: fallbackDate, source_id: op.line.sourceId, amount: op.amount,
         detail: op.line.label || null
@@ -1099,6 +1120,7 @@
       case 'new-entry': openEntry(d); break;
       case 'open-sheet': openSheetFor(d); break;
       case 'save-sheet': saveSheet(); break;
+      case 'add-box': addSheetBox(d.key); break;
       case 'report-tab': S.reportTab = d.tab; render(); break;
       case 'step-year': {
         var ys = C.yearsWithData(S.entries);
@@ -1312,9 +1334,9 @@
     if (el.id === 'zkBase' || el.id === 'zkRate' || (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-payee')))) {
       zakatRefreshTotals(); return;
     }
-    if (el.hasAttribute && el.hasAttribute('data-line')) {
-      S.sheetValues = S.sheetValues || {};
-      S.sheetValues[el.getAttribute('data-line')] = el.value;
+    if (el.hasAttribute && el.hasAttribute('data-box')) {
+      S.sheetBoxes = S.sheetBoxes || {};
+      S.sheetBoxes[el.getAttribute('data-box')] = el.value;
       el.classList.toggle('has', String(el.value).trim() !== '');
       V.refreshSheetTotals(S);
       return;
