@@ -19,7 +19,7 @@
   var DESCRIPTORS = {
     'Side Clinic': 'دخل العيادة الجانبية',
     'Operations': 'دخل العمليات',
-    'Eman': 'إيمان',
+    'Eman': 'كشوفات العيادة والتحويلات',
     'Pharmacy': 'الصيدلية',
     'Government Salary': 'الراتب الحكومي',
     'Rent': 'الإيجارات'
