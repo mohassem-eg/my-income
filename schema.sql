@@ -213,11 +213,10 @@ begin
       ('Operations', 'Outside operations', 2),
       ('Eman', 'Clinic', 1),
       ('Eman', 'Lab', 2),
-      ('Rent', 'Dar Misr', 1),
-      ('Rent', 'Shop / محل', 2),
-      ('Rent', '5th floor flat', 3),
-      ('Rent', '1st floor flat – Mahmoud', 4),
-      ('Rent', 'Underground store (share)', 5)
+      ('Rent', 'شقق دار مصر', 1),
+      ('Rent', 'محل رقم ٢', 2),
+      ('Rent', 'شقة الدور الخامس في النزهة', 3),
+      ('Rent', 'المخزن + شقة الدور الأول (محمود)', 4)
     ) as d(source_name, name, ord) on d.source_name = s.name
    where s.user_id = p_user and s.is_default
   on conflict (user_id, source_id, name) do nothing;

@@ -355,20 +355,30 @@
   function amountInput(line, values) {
     var v = val(values, line.key, line.amount === null ? '' : line.amount);
     var filled = String(v).trim() !== '';
+    var typedHere = !!(values && Object.prototype.hasOwnProperty.call(values, line.key));
+    var carried = !!(line.carried && !typedHere);
     return '<div class="ml-line">' +
       (line.label ? '<span class="ml-lbl">' + esc(line.label) + '</span>' : '<span class="ml-lbl muted">المبلغ</span>') +
-      '<input class="ml-amt ' + (filled ? 'has' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
+      '<input class="ml-amt ' + (filled ? 'has' : '') + (carried ? ' carried' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
+      (carried ? ' title="من الشهر اللي فات"' : '') +
       ' data-line="' + esc(line.key) + '" value="' + esc(v) + '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">' +
       '</div>';
   }
 
   function monthSheet(S) {
-    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    var sheet = C.withCarry(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth),
+      S.entries, S.sources, S.sheetYear, S.sheetMonth);
     var values = S.sheetValues || {};
     var years = C.yearsWithData(S.entries);
     if (years.indexOf(S.sheetYear) === -1) years.push(S.sheetYear);
     years.sort(function (a, b) { return b - a; });
 
+    var carriedCount = sheet.blocks.reduce(function (n, b) {
+      return n + b.lines.filter(function (l) { return l.carried; }).length;
+    }, 0);
+    var carryNote = carriedCount
+      ? '<div class="ml-carry-note">' + carriedCount + ' خانة جاية من الشهر اللي فات. عدّلها لو اتغيرت، ولو سبتها زي ما هي هتتحفظ بنفس الرقم.</div>'
+      : '';
     var blocks = sheet.blocks.map(function (b) {
       if (b.split) {
         return '<div class="ml-blk">' +
@@ -403,7 +413,7 @@
       years.map(function (y) {
         return '<option value="' + y + '"' + (y === S.sheetYear ? ' selected' : '') + '>' + y + '</option>';
       }).join('') + '</select></div>' +
-      '<div class="ml-card">' + blocks + '</div>' +
+      carryNote + '<div class="ml-card">' + blocks + '</div>' +
       '<div class="ml-subtotal">' +
       '<div class="ml-sub-lbl">إجمالي الدخل المعروف</div>' +
       '<div class="ml-sub-amt" id="sheetSubtotal"><span>' + fmt(plan.total) + '</span><small>ج.م</small></div>' +
@@ -418,7 +428,8 @@
   }
 
   function refreshSheetTotals(S) {
-    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    var sheet = C.withCarry(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth),
+      S.entries, S.sources, S.sheetYear, S.sheetMonth);
     var plan = C.sheetPlan(sheet, S.sheetValues || {});
     var el = document.getElementById('sheetSubtotal');
     if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';

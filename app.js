@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.4.1';
   var CACHE_PREFIX = 'mi.cache.v1.';
 
   var view = document.getElementById('view');
@@ -250,13 +250,21 @@
   }
 
   /* ------------------------------------------------------------------ import */
-  function reviewImport() {
+  function reviewImport(text) {
+    /* An explicit text always wins: a file that just loaded must not be thrown away
+       because the box on screen still holds the old, empty value. */
     var el = document.getElementById('importText');
-    var text = el ? el.value : (S.importText || '');
-    S.importText = text;
-    var parsed = C.parseImport(text);
+    var src = (text === undefined || text === null)
+      ? (el ? el.value : (S.importText || ''))
+      : String(text);
+    S.importText = src;
+    var parsed = C.parseImport(src);
     S.importPreview = (parsed.rows.length || parsed.errors.length) ? parsed : null;
-    if (!S.importPreview) { U.toast('مفيش سطور مفهومة', 'bad'); }
+    if (!S.importPreview) {
+      U.toast(src.trim()
+        ? 'مفيش سطور مفهومة — كل سطر لازم يبقى: شهر | مصدر | مبلغ'
+        : 'مفيش حاجة في الخانة', 'bad');
+    }
     render();
   }
 
@@ -305,7 +313,7 @@
           entry_date: r.ym + '-01',
           source_id: byName[r.source.toLowerCase()].id,
           amount: r.amount,
-          detail: r.detail || null
+          detail: r.detail ? C.canonDetail(r.detail) : null
         };
       });
       var chunks = [];
@@ -608,8 +616,14 @@
       return today.slice(0, 7) === year + '-' + ('0' + month).slice(-2) ? today : year + '-' + ('0' + month).slice(-2) + '-01';
     })();
     var work = plan.ops.map(function (op) {
-      if (op.kind === 'delete') return DB.deleteEntry(op.line.entryId);
-      if (op.kind === 'update') return DB.updateEntry(op.line.entryId, { amount: op.amount });
+      var ids = (op.line.entryIds && op.line.entryIds.length ? op.line.entryIds : [op.line.entryId]).filter(Boolean);
+      if (op.kind === 'delete') return Promise.all(ids.map(function (id) { return DB.deleteEntry(id); }));
+      if (op.kind === 'update') {
+        /* one line can be fed by two old rows (the merged rent line): fold them into one */
+        return DB.updateEntry(op.line.entryId, { amount: op.amount }).then(function () {
+          return Promise.all(ids.slice(1).map(function (id) { return DB.deleteEntry(id); }));
+        });
+      }
       return DB.addEntry({
         entry_date: fallbackDate, source_id: op.line.sourceId, amount: op.amount,
         detail: op.line.label || null
@@ -909,8 +923,7 @@
       if (!f) return;
       var reader = new FileReader();
       reader.onload = function () {
-        S.importText = String(reader.result || '');
-        reviewImport();
+        reviewImport(String(reader.result || ''));
       };
       reader.onerror = function () { U.toast('مش قادر أقرا الملف', 'bad'); };
       reader.readAsText(f);

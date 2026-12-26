@@ -16,7 +16,7 @@
     { name: 'Eman', color: '#3B82F6', details: ['Clinic', 'Lab'] },
     { name: 'Pharmacy', color: '#EC4899', details: [] },
     { name: 'Government Salary', color: '#22C55E', details: [] },
-    { name: 'Rent', color: '#8B5CF6', details: ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)'] }
+    { name: 'Rent', color: '#8B5CF6', details: ['شقق دار مصر', 'محل رقم ٢', 'شقة الدور الخامس في النزهة', 'المخزن + شقة الدور الأول (محمود)'] }
   ];
 
   /* Colours for sources the user adds later. Fixed once assigned, so a source keeps
@@ -391,8 +391,30 @@
      and Rent split into the lines the document names. */
   var SHEET_LINES = {
     'Operations': ['Operation income', 'Administration fees'],
-    'Rent': ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)']
+    'Rent': ['شقق دار مصر', 'محل رقم ٢', 'شقة الدور الخامس في النزهة', 'المخزن + شقة الدور الأول (محمود)']
   };
+
+  /* Old English names still live in saved rows and in the import block he already has.
+     They map onto the Arabic lines, and two of them share one line. */
+  var DETAIL_ALIASES = {
+    'dar misr': 'شقق دار مصر',
+    'shop / محل': 'محل رقم ٢',
+    'shop': 'محل رقم ٢',
+    'محل': 'محل رقم ٢',
+    '5th floor flat': 'شقة الدور الخامس في النزهة',
+    '1st floor flat – mahmoud': 'المخزن + شقة الدور الأول (محمود)',
+    '1st floor flat - mahmoud': 'المخزن + شقة الدور الأول (محمود)',
+    'underground store (share)': 'المخزن + شقة الدور الأول (محمود)'
+  };
+
+  /* One spelling per line: trims, unifies dashes, and applies the alias map. */
+  function canonDetail(name) {
+    var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+    if (!s) return '';
+    var key = s.toLowerCase().replace(/[—–]/g, '-');
+    var hit = DETAIL_ALIASES[key] || DETAIL_ALIASES[key.replace('-', '–')];
+    return hit || s;
+  }
 
   function linesForSource(source) {
     return SHEET_LINES[source.name] || [null];
@@ -411,10 +433,20 @@
         return String(dateOf(a) || '').localeCompare(String(dateOf(b) || ''));
       })[0];
     }
-    var hit = mine.filter(function (e) {
-      return String(e.detail || '').trim().toLowerCase() === String(label).trim().toLowerCase();
-    })[0];
-    return hit || null;
+    var want = canonDetail(label);
+    var hits = mine.filter(function (e) { return canonDetail(e.detail) === want; });
+    return hits[0] || null;
+  }
+
+  /* Every entry that belongs to one line: a merged line can carry two of them. */
+  function matchEntries(entries, source, label) {
+    var mine = (entries || []).filter(function (e) {
+      return String(e.source_id) === String(source.id);
+    });
+    if (!mine.length) return [];
+    if (label === null) return [matchEntry(entries, source, null)].filter(Boolean);
+    var want = canonDetail(label);
+    return mine.filter(function (e) { return canonDetail(e.detail) === want; });
   }
 
   function buildSheet(sources, entries, year, month) {
@@ -423,15 +455,18 @@
     var blocks = (sources || []).map(function (src, i) {
       var labels = linesForSource(src);
       var lines = labels.map(function (label, j) {
-        var match = matchEntry(inMonth, src, label);
-        if (match) used[String(match.id)] = true;
+        var hits = matchEntries(inMonth, src, label);
+        hits.forEach(function (h) { used[String(h.id)] = true; });
+        var sum = hits.reduce(function (a, h) { return a + num(h.amount); }, 0);
         return {
           key: String(src.id) + '|' + (label === null ? '' : label),
           label: label,
           sourceId: src.id,
-          entryId: match ? match.id : null,
-          amount: match ? round2(num(match.amount)) : null,
-          entryDate: match ? dateOf(match) : null
+          entryId: hits.length ? hits[0].id : null,
+          entryIds: hits.map(function (h) { return h.id; }),
+          amount: hits.length ? round2(sum) : null,
+          entryDate: hits.length ? dateOf(hits[0]) : null,
+          carried: false
         };
       });
       var total = lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
@@ -466,6 +501,35 @@
     return { untouched: false, typed: parseAmount(raw) };
   }
 
+  /* The month sheet opens with last month's numbers in the rows this month has none for.
+     Only the immediately previous calendar month counts: his history has gaps on purpose,
+     and a value must never be pulled across one as if the months existed. */
+  function withCarry(sheet, entries, sources, year, month) {
+    var y = +year, m = +month;
+    var pm = m === 1 ? 12 : m - 1;
+    var py = m === 1 ? y - 1 : y;
+    var prev = filterEntries(entries, sources, { year: py, month: pm });
+    if (!prev.length) return sheet;
+    (sheet.blocks || []).forEach(function (b) {
+      b.lines.forEach(function (l) {
+        if (l.amount !== null) return;
+        var hits = matchEntries(prev, b.source, l.label);
+        if (!hits.length) return;
+        var sum = hits.reduce(function (a, h) { return a + num(h.amount); }, 0);
+        if (!sum) return;
+        l.amount = round2(sum);
+        l.carried = true;
+        l.carriedFrom = py + '-' + ('0' + pm).slice(-2);
+      });
+      b.total = round2(b.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0));
+      b.hasAny = b.lines.some(function (l) { return l.amount !== null; });
+    });
+    sheet.subtotal = round2((sheet.blocks || []).reduce(function (a, b) {
+      return a + b.lines.reduce(function (x, l) { return x + (l.amount || 0); }, 0);
+    }, 0));
+    return sheet;
+  }
+
   function sheetPlan(sheet, values) {
     var ops = [];
     var total = 0;
@@ -473,10 +537,16 @@
       b.lines.forEach(function (l) {
         var v = sheetValueOf(l, values);
         total += v.typed || 0;
-        if (v.untouched) return;
+        if (v.untouched) {
+          /* a carried number is written only when he saves the month */
+          if (l.carried && l.amount !== null && !l.entryId) {
+            ops.push({ kind: 'insert', line: l, amount: l.amount });
+          }
+          return;
+        }
         var had = l.amount;
         if (v.typed === null && had === null) return;
-        if (v.typed === null && had !== null) { ops.push({ kind: 'delete', line: l }); return; }
+        if (v.typed === null && had !== null) { if (l.entryId) ops.push({ kind: 'delete', line: l }); return; }
         if (v.typed !== null && had === null) { ops.push({ kind: 'insert', line: l, amount: v.typed }); return; }
         if (v.typed !== null && had !== null && round2(v.typed) !== round2(had)) {
           ops.push({ kind: 'update', line: l, amount: v.typed });
@@ -707,6 +777,10 @@
     SHEET_LINES: SHEET_LINES,
     linesForSource: linesForSource,
     buildSheet: buildSheet,
+    withCarry: withCarry,
+    canonDetail: canonDetail,
+    matchEntries: matchEntries,
+    DETAIL_ALIASES: DETAIL_ALIASES,
     sheetPlan: sheetPlan,
     expenseOf: expenseOf,
     expenseMonths: expenseMonths,

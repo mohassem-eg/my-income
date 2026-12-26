@@ -479,28 +479,32 @@ select{background-image:none}
 .ml-blk{padding:15px 0;border-bottom:1px solid var(--line)}
 .ml-blk:last-child{border-bottom:0}
 .ml-head{display:flex;align-items:baseline;gap:7px}
-.ml-num{font-size:14px;font-weight:900;color:var(--yellow)}
-.ml-name{font-size:15px;font-weight:800}
-.ml-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.ml-num{font-size:16px;font-weight:900;color:var(--yellow)}
+.ml-name{font-size:17.5px;font-weight:800}
+.ml-sub{font-size:13px;color:var(--muted);margin-top:3px}
 .ml-line{display:flex;align-items:center;gap:10px;margin-top:9px;flex-wrap:nowrap}
-.ml-lbl{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--ink-2);line-height:1.35}
+.ml-lbl{flex:0 1 auto;min-width:0;font-size:15px;color:var(--ink-2);line-height:1.4}
 .ml-lbl.muted{color:var(--muted)}
 input.ml-amt{
-  width:96px;flex:0 0 auto;text-align:center;background:transparent;
+  width:110px;flex:0 0 auto;text-align:center;background:transparent;
   border:0 !important;
-  border-radius:0 !important;padding:5px 2px;font-size:15.5px;font-weight:900;color:var(--muted);
+  border-radius:0 !important;padding:6px 2px;font-size:18px;font-weight:900;color:var(--muted);
   font-variant-numeric:tabular-nums;outline:none;box-shadow:none !important;
 }
 .ml-amt.has{color:var(--green)}
+.ml-amt.carried{color:#9AA3AE;font-style:italic;font-weight:800}
+.ml-amt.carried::placeholder{color:#7C848F}
+.ml-carry-note{margin:0 0 10px;padding:10px 12px;border-radius:14px;font-size:12.5px;line-height:1.7;
+  color:#D8DEE6;background:rgba(255,201,74,.08);border:1px solid rgba(255,201,74,.28)}
 .ml-amt:focus{border-bottom:1px solid var(--yellow) !important;border-radius:0 !important}
 .ml-amt::placeholder{color:#5E5E68;font-weight:700}
 .ml-table{margin-top:10px;border:1px dashed var(--line-2);border-radius:14px;padding:6px 12px}
 .ml-table .ml-line{margin-top:7px}
-.ml-table .ml-lbl{font-size:11.5px;color:var(--ink-2)}
-.ml-table input.ml-amt{width:96px;font-size:14.5px}
-.ml-total-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;
-  border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
-.ml-total-row b{font-size:15px;color:var(--green);font-variant-numeric:tabular-nums}
+.ml-table .ml-lbl{font-size:14px;color:var(--ink-2)}
+.ml-table input.ml-amt{width:106px;font-size:16.5px}
+.ml-total-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;
+  border-top:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+.ml-total-row b{font-size:17px;color:var(--green);font-variant-numeric:tabular-nums}
 .ml-total-row b.empty{color:#5E5E68;font-weight:700;font-size:13px}
 .ml-subtotal{
   background:linear-gradient(180deg,rgba(91,214,139,.14),rgba(91,214,139,.05));
@@ -509,7 +513,7 @@ input.ml-amt{
 .ml-sub-lbl{font-size:12px;font-weight:800;color:#B8F2CE}
 .ml-sub-amt{display:flex;align-items:baseline;gap:7px;font-size:30px;font-weight:900;color:var(--green);font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}
 .ml-sub-amt small{font-size:12px;font-weight:800;opacity:.85}
-.ml-sub-note{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.6}
+.ml-sub-note{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.65}
 /* ============================================================ mockup pass (1.4.0)
    His mockup, in Arabic and RTL: one card for the year total with the three-item
    strip under it, tinted month rows, one coloured identity per source, and the
