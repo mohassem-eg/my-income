@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.3.0';
   var CACHE_PREFIX = 'mi.cache.v1.';
 
   var view = document.getElementById('view');
@@ -198,7 +198,17 @@
   /* ------------------------------------------------------------------ auth */
   function boot() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      /* A new build must reach his phone without him clearing anything: check for a
+         new worker on every open, and reload once when it takes over. */
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        try { reg.update(); } catch (e) {}
+      }).catch(function () {});
+      if (!sessionStorage.getItem('mi-reloaded')) {
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          try { sessionStorage.setItem('mi-reloaded', '1'); } catch (e) {}
+          location.reload();
+        });
+      }
     }
     if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY ||
       String(CFG.SUPABASE_URL).indexOf('PASTE') === 0 ||
