@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.2';
+  var APP_VERSION = '1.7.3';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -476,7 +476,10 @@
     var v = expValues(slot);
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
-    DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, '', v.amount, true)
+    /* a line he promoted keeps its name: the pin only touches the amount */
+    var cur = expItemFor(slot);
+    var label = C.isFixedSlot(slot) ? '' : (v.label || (cur && cur.label) || '');
+    DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, label, v.amount, true)
       .then(function () { return loadExpenseItems(); })
       .then(function () { U.toast('اتثبت — هيتكرر في الشهور الجاية', 'good'); })
       .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
@@ -500,9 +503,8 @@
 
   /* A fixed line can be cancelled: it leaves the fixed list, and مصاريف أخرى is
      still there with its four free slots for whatever he wants to type instead. */
-  function removeFixedSlot(slot) {
-    var label = '';
-    (C.EXPENSE_FIXED || []).forEach(function (f) { if (f.slot === slot) label = f.label; });
+  function removeFixedSlot(slot, label) {
+    (C.EXPENSE_FIXED || []).forEach(function (f) { if (!label && f.slot === slot) label = f.label; });
     U.openSheet('شيل البند',
       '<div class="notice">«' + U.esc(label || 'البند') + '» هيخرج من قايمة الأساسيين. الأرقام اللي اتسجلت قبل كده هتفضل محفوظة في شهورها.<br><br>' +
       'لو عايز تحط مكانه حاجة تانية، اكتبها في واحدة من خانات «مصاريف أخرى» ودوس «أساسي».</div>' +
@@ -519,7 +521,8 @@
   }
 
   function pinExpenseSlot(slot) {
-    if (C.isFixedSlot(slot)) { pinFixedSlot(slot); return; }
+    /* anything that is not one of the four free slots is a fixed line already */
+    if (C.isFixedSlot(slot) || !C.isFreeSlot(slot)) { pinFixedSlot(slot); return; }
     var v = expValues(slot);
     if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
@@ -1286,9 +1289,12 @@
       case 'zk-add': zakatAddEntry(+d.month); break;
       case 'zk-del': zakatDeleteEntry(d.id); break;
       case 'expenses-retry': loadExpenseItems(true); break;
-      case 'exp-pin': pinExpenseSlot(d.slot); break;
+      case 'exp-pin':
+        if (slotIsPinned(d.slot)) unpinExpenseSlot(d.slot);
+        else pinExpenseSlot(d.slot);
+        break;
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
-      case 'exp-remove': removeFixedSlot(d.slot); break;
+      case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'confirm-remove-fixed': doRemoveFixedSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;

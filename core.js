@@ -920,6 +920,8 @@
   ];
   var FREE_SLOTS = ['slot1', 'slot2', 'slot3', 'slot4'];
 
+  function isFreeSlot(slot) { return FREE_SLOTS.indexOf(String(slot)) !== -1; }
+
   function isFixedSlot(slot) {
     return EXPENSE_FIXED.some(function (f) { return f.slot === slot; });
   }
@@ -1038,6 +1040,7 @@
     FREE_SLOTS: FREE_SLOTS,
     expenseBoard: expenseBoard,
     isFixedSlot: isFixedSlot,
+    isFreeSlot: isFreeSlot,
     zakatYears: zakatYears,
     DISPLAY_NAMES: DISPLAY_NAMES,
     matchEntries: matchEntries,

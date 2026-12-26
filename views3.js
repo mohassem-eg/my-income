@@ -621,18 +621,19 @@
       return '<div class="ex-row' + (l.pinned ? ' pinned' : '') + (carried ? ' is-carried' : '') + '">' +
         (l.editableLabel
           ? '<input class="ex-name" data-slot="' + esc(l.slot) + '" type="text" placeholder="اسم المصروف" value="' + esc(l.label) + '">'
-          : '<span class="ex-name fixed">' + esc(l.label) +
-            (l.pinned ? '<button class="ex-unpin" data-action="exp-unpin" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل التثبيت">✕</button>' : '') +
-            '</span>') +
+          : '<span class="ex-name fixed">' + esc(l.label) + '</span>') +
         '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
         (l.amount === null || l.amount === undefined || !l.amount ? '' : String(l.amount)) + '">' +
         (l.editableLabel
           ? '<button class="ex-pin" data-action="exp-promote" data-slot="' + esc(l.slot) + '" type="button" aria-label="نقله للأساسيين">أساسي</button>'
-          : (canPin && !l.pinned
-            ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
+          : (canPin
+            ? '<button class="ex-pin' + (l.pinned ? ' on' : '') + '" data-action="exp-pin" data-slot="' + esc(l.slot) +
+              '" type="button" aria-pressed="' + (l.pinned ? 'true' : 'false') + '" aria-label="تثبيت المبلغ">' +
+              (l.pinned ? 'مثبّت' : 'تثبيت') + '</button>'
             : '')) +
         (l.fixed
-          ? '<button class="ex-del" data-action="exp-remove" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل البند من الأساسيين">−</button>'
+          ? '<button class="ex-del" data-action="exp-remove" data-slot="' + esc(l.slot) + '" data-label="' + esc(l.label || '') +
+            '" type="button" aria-label="شيل البند من الأساسيين">✕</button>'
           : '') +
         '</div>';
     };

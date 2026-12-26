@@ -728,3 +728,4 @@ input.ml-amt{
 .detail-chip button{font-size:15px}
 .ex-del{flex:0 0 30px;height:34px;border-radius:10px;background:rgba(255,95,109,.10);
   border:1px solid rgba(255,95,109,.32);color:#FF8A94;font-size:16px;font-weight:900;line-height:1;cursor:pointer}
+.ex-pin.on{background:rgba(255,201,74,.18);border-color:rgba(255,201,74,.55);color:var(--yellow)}
