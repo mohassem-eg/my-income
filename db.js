@@ -142,8 +142,18 @@
       .then(function (r) { if (r.error) throw r.error; return row; });
   }
 
+  /* label is `not null`, so an emptied label has to stay '' and not become null */
+  function cleanKeepEmpty(row) {
+    var out = {};
+    Object.keys(row || {}).forEach(function (k) {
+      var v = row[k];
+      out[k] = typeof v === 'string' ? v.trim() : v;
+    });
+    return out;
+  }
+
   function updateExpenseItem(userId, year, month, slot, patch) {
-    return client.from('expense_items').update(clean(patch))
+    return client.from('expense_items').update(cleanKeepEmpty(patch))
       .eq('user_id', userId).eq('year', year).eq('month', month).eq('slot', slot)
       .then(function (r) { if (r.error) throw r.error; return true; });
   }
@@ -167,7 +177,7 @@
   }
 
   function updateZakatEntry(userId, id, patch) {
-    return client.from('zakat_entries').update(clean(patch))
+    return client.from('zakat_entries').update(cleanKeepEmpty(patch))
       .eq('user_id', userId).eq('id', id)
       .then(function (r) { if (r.error) throw r.error; return true; });
   }

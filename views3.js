@@ -653,6 +653,7 @@
         : 'تمام، مفيش باقي على السنة دي') + '</div>' +
       '</div>' +
 
+      (z.entriesReady === false ? '<div class="notice" style="margin-top:12px">الدفعات بالتفصيل (أكتر من دفعة في الشهر) محتاجة كود صغير في قاعدة البيانات: شغّل <b>zakat-entries.sql</b> مرة واحدة، وبعدها هتظهر هنا.</div>' : '') +
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>الدفعات شهر بشهر</span></div>' +
       sum.months.map(function (m) {
