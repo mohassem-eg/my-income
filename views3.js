@@ -511,7 +511,70 @@
     return html;
   }
 
+  /* ============================================================ zakat */
+  function zakatView(S) {
+    var z = S.zakat || { ready: true, years: [], payments: [] };
+    if (z.ready === false) {
+      return '<section class="section fade-up"><div class="card">' +
+        '<div class="section-title"><span>الزكاة</span></div>' +
+        '<div class="empty">' + sunSvg(56) + '<h3>لسه محتاج تشغيل الكود</h3>' +
+        '<p>الزكاة محتاجة جدولين في قاعدة البيانات. شغّل بلوك <b>zakat.sql</b> مرة واحدة من SQL Editor، وبعدها التاب دي هتشتغل.</p></div>' +
+        '<button class="btn ghost block" data-action="zakat-retry" type="button">جرّب تاني</button>' +
+        '</div></section>';
+    }
+    var year = S.zakatYear || (z.years[0] || new Date().getFullYear());
+    var sum = C.zakatSummary(z.years, z.payments, year);
+    var hasPrev = sum.carryIn > 0;
+    var money = function (v) { return fmt(v) + ' ج.م'; };
+
+    return '<section class="section fade-up">' +
+      '<div class="yr-pill">' +
+      '<button class="yp-btn" data-action="zakat-year" data-dir="-1" type="button" aria-label="السنة السابقة">' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
+      '<span class="yr-lbl">' + calIcon() + '<b>' + year + '</b></span>' +
+      '<button class="yp-btn" data-action="zakat-year" data-dir="1" type="button" aria-label="السنة التالية">' + chev('<path d="M15 6l-6 6 6 6"/>') + '</button>' +
+      '</div>' +
+
+      '<div class="card">' +
+      '<div class="field"><label>المبلغ الذي تُحسب عليه الزكاة لهذا العام</label>' +
+      '<input class="amount-input" id="zkBase" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+      (sum.base ? String(sum.base) : '') + '"></div>' +
+      '<div class="field"><label>النسبة ٪</label>' +
+      '<input class="amount-input" id="zkRate" type="text" inputmode="decimal" dir="ltr" placeholder="٪" value="' +
+      (sum.rate ? String(sum.rate) : '') + '"></div>' +
+      '</div>' +
+
+      '<div class="hero-total" style="margin-top:12px">' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>الزكاة المستحقة ' + year + '</div>' +
+      '<div class="ht-amt" id="zkDue">' + fmt(sum.due) + '</div>' +
+      '<div class="ht-cur">ج.م</div>' +
+      (hasPrev ? '<div class="ml-carry-note" style="margin-top:10px">باقي من سنة ' + sum.carryFrom + ': ' + money(sum.carryIn) +
+        '<br>المطلوب الكلي: <b>' + money(sum.total) + '</b></div>'
+        : '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
+          '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
+          '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>') +
+      (hasPrev ? '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
+        '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
+        '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>' : '') +
+      '<div class="ht-sub" id="zkLeftLine">' + (sum.remaining > 0
+        ? 'فاضل ' + money(sum.remaining) + ' لسه ما اتصرفوش'
+        : 'تمام، مفيش باقي على السنة دي') + '</div>' +
+      '</div>' +
+
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>الدفعات شهر بشهر</span></div>' +
+      sum.months.map(function (m) {
+        return '<div class="zk-row">' +
+          '<span class="zk-m">' + C.monthName(m.month) + '</span>' +
+          '<input class="zk-payee" data-month="' + m.month + '" type="text" placeholder="لمين دفعت" value="' + esc(m.payee) + '">' +
+          '<input class="zk-amt" data-month="' + m.month + '" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+          (m.amount ? String(m.amount) : '') + '">' +
+          '</div>';
+      }).join('') +
+      '</div></section>';
+  }
+
   V.home = home;
+  V.zakatView = zakatView;
   V.importView = importView;
   V.monthDetails = monthDetails;
   V.reports = reports;

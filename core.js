@@ -748,6 +748,62 @@
     };
   }
 
+  /* ---------- zakat ----------
+     due = base x rate / 100 for the year. Whatever is left unpaid at the end of a
+     year rolls into the next one, in year order, and is derived - never stored - so
+     a remainder can never be counted twice. */
+  function zakatSummary(yearRows, paymentRows, year) {
+    var ys = {}, ps = {}, keys = [];
+    (yearRows || []).forEach(function (r) {
+      ys[+r.year] = { base: num(r.base), rate: num(r.rate) };
+      keys.push(+r.year);
+    });
+    (paymentRows || []).forEach(function (r) {
+      var y = +r.year;
+      ps[y] = ps[y] || {};
+      ps[y][+r.month] = { payee: r.payee || '', amount: num(r.amount) };
+      keys.push(y);
+    });
+    var target = +year;
+    var earliest = keys.length ? Math.min.apply(null, keys) : target;
+    if (earliest > target) earliest = target;
+
+    var carry = 0, carryFrom = null;
+    for (var y = earliest; y < target; y++) {
+      var dueY = ys[y] ? round2(ys[y].base * ys[y].rate / 100) : 0;
+      var paidY = 0, mm = ps[y] || {};
+      for (var k in mm) paidY += mm[k].amount;
+      var left = round2(dueY + carry - paidY);
+      carry = left > 0 ? left : 0;
+      carryFrom = carry > 0 ? y : null;
+    }
+
+    var cur = ys[target] || { base: 0, rate: 0 };
+    var due = round2(cur.base * cur.rate / 100);
+    var months = [], paid = 0;
+    for (var m = 1; m <= 12; m++) {
+      var p = (ps[target] || {})[m] || { payee: '', amount: 0 };
+      paid += p.amount;
+      months.push({ month: m, payee: p.payee, amount: round2(p.amount) });
+    }
+    var total = round2(due + carry);
+    var remaining = round2(total - paid);
+    if (remaining < 0) remaining = 0;
+    return {
+      year: target, base: cur.base, rate: cur.rate, due: due,
+      carryIn: round2(carry), carryFrom: carryFrom,
+      total: total, paid: round2(paid), remaining: remaining,
+      months: months
+    };
+  }
+
+  function zakatYears(yearRows, paymentRows) {
+    var set = {};
+    (yearRows || []).forEach(function (r) { set[+r.year] = true; });
+    (paymentRows || []).forEach(function (r) { set[+r.year] = true; });
+    return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
+  }
+
   function sortSources(list) {
     return (list || []).slice().sort(function (a, b) {
       var sa = a.sort_order == null ? 999 : a.sort_order;
@@ -799,6 +855,8 @@
     pinKey: pinKey,
     canonDetail: canonDetail,
     displayName: displayName,
+    zakatSummary: zakatSummary,
+    zakatYears: zakatYears,
     DISPLAY_NAMES: DISPLAY_NAMES,
     matchEntries: matchEntries,
     DETAIL_ALIASES: DETAIL_ALIASES,

@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.4.3';
+  var APP_VERSION = '1.5.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -36,6 +36,7 @@
     authMode: 'in', authEmail: '', authError: '', authBusy: false,
     draft: null, draftErrors: {}, saving: false, saveError: '',
     exportScope: 'year', version: APP_VERSION,
+    zakat: { ready: true, years: [], payments: [] }, zakatYear: null,
     markDraft: null,
     sheetYear: new Date().getFullYear(), sheetMonth: new Date().getMonth() + 1,
     sheetValues: {}, reportTab: 'monthly'
@@ -90,7 +91,7 @@
       S.view = 'month';
       return true;
     }
-    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -139,6 +140,7 @@
           case 'settings': html = V.settings(S); break;
           case 'export': html = V.exportView(S); break;
           case 'import': html = V.importView(S); break;
+          case 'zakat': html = V.zakatView(S); break;
           default: html = V.home(S);
         }
       }
@@ -250,6 +252,7 @@
   }
 
   function startSession(user) {
+    loadZakat();
     loadPins();
     var same = S.user && S.user.id === user.id;
     S.user = user;
@@ -259,6 +262,77 @@
     else if (!same) { S.status = 'loading'; }
     render();
     loadData(same);
+  }
+
+  /* ------------------------------------------------------------------ zakat */
+  function loadZakat(force) {
+    return DB.loadZakat().then(function (z) {
+      S.zakat = z;
+      var years = C.zakatYears(z.years, z.payments);
+      if (!S.zakatYear) S.zakatYear = years[0] || new Date().getFullYear();
+      if (force) U.toast(z.ready ? 'الزكاة جاهزة' : 'الجدولين لسه مش موجودين', z.ready ? 'good' : 'bad');
+      render();
+    }).catch(function (err) {
+      S.zakat = { ready: false, years: [], payments: [], error: DB.describe(err) };
+      if (force) U.toast(DB.describe(err), 'bad');
+      render();
+    });
+  }
+
+  function zakatSaveYear() {
+    var base = C.parseAmount(document.getElementById('zkBase').value) || 0;
+    var rate = C.parseAmount(document.getElementById('zkRate').value) || 0;
+    var year = S.zakatYear || new Date().getFullYear();
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveZakatYear(S.user && S.user.id, year, base, rate).then(function () {
+      S.zakat = S.zakat || { ready: true, years: [], payments: [] };
+      S.zakat.years = (S.zakat.years || []).filter(function (r) { return +r.year !== +year; })
+        .concat([{ year: year, base: base, rate: rate }]);
+      U.toast('اتحفظ', 'good');
+      zakatRefreshTotals();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function zakatSavePayment(month) {
+    var amtEl = document.querySelector('.zk-amt[data-month="' + month + '"]');
+    var payEl = document.querySelector('.zk-payee[data-month="' + month + '"]');
+    if (!amtEl) return;
+    var amount = C.parseAmount(amtEl.value) || 0;
+    var payee = payEl ? payEl.value.trim() : '';
+    var year = S.zakatYear || new Date().getFullYear();
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveZakatPayment(S.user && S.user.id, year, month, payee, amount).then(function () {
+      S.zakat = S.zakat || { ready: true, years: [], payments: [] };
+      S.zakat.payments = (S.zakat.payments || []).filter(function (r) {
+        return !(+r.year === +year && +r.month === +month);
+      }).concat([{ year: year, month: month, payee: payee, amount: amount }]);
+      U.toast('اتحفظ', 'good');
+      zakatRefreshTotals();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function zakatRefreshTotals() {
+    if (!S.zakat) return;
+    var base = C.parseAmount((document.getElementById('zkBase') || {}).value) || 0;
+    var rate = C.parseAmount((document.getElementById('zkRate') || {}).value) || 0;
+    var pays = (S.zakat.payments || []).filter(function (r) { return +r.year === +S.zakatYear; });
+    document.querySelectorAll('.zk-amt').forEach(function (el) {
+      var m = +el.getAttribute('data-month');
+      var v = C.parseAmount(el.value) || 0;
+      pays = pays.filter(function (r) { return +r.month !== m; }).concat([{ year: S.zakatYear, month: m, amount: v }]);
+    });
+    var sum = C.zakatSummary(S.zakat.years || [], pays.concat(S.zakat.payments || []), S.zakatYear);
+    var due = Math.round((base * rate / 100) * 100) / 100;
+    var total = Math.round((due + sum.carryIn) * 100) / 100;
+    var left = Math.round((total - sum.paid) * 100) / 100;
+    var over = left < 0 ? -left : 0;
+    if (left < 0) left = 0;
+    var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = U.fmt(v); };
+    set('zkDue', due); set('zkPaid', sum.paid); set('zkLeft', left);
+    var line = document.getElementById('zkLeftLine');
+    if (line) line.textContent = over > 0
+      ? 'دفعت أكتر من المستحق بـ ' + U.fmt(over) + ' ج.م'
+      : (left > 0 ? 'فاضل ' + U.fmt(left) + ' ج.م لسه ما اتصرفوش' : 'تمام، مفيش باقي على السنة دي');
   }
 
   /* ------------------------------------------------------------------ pins */
@@ -935,6 +1009,8 @@
         break;
       }
       case 'toggle-pin': togglePin(d.source); break;
+      case 'zakat-year': S.zakatYear = (S.zakatYear || new Date().getFullYear()) + (+d.dir); render(); break;
+      case 'zakat-retry': loadZakat(true); break;
       case 'pin-capture': capturePin(d.source); break;
       case 'import-review': reviewImport(); break;
       case 'import-save': startImport(false); break;
@@ -975,6 +1051,9 @@
     if (el.getAttribute && el.getAttribute('data-input') === 'sheet-year') {
       S.sheetYear = +el.value; S.sheetValues = {}; render(); return;
     }
+    if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }
+    if (el.classList && el.classList.contains('zk-amt')) { zakatSavePayment(+el.getAttribute('data-month')); return; }
+    if (el.classList && el.classList.contains('zk-payee')) { zakatSavePayment(+el.getAttribute('data-month')); return; }
     if (el.id === 'importFile') {
       var f = el.files && el.files[0];
       if (!f) return;
@@ -998,6 +1077,9 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
+    if (el.id === 'zkBase' || el.id === 'zkRate' || (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-payee')))) {
+      zakatRefreshTotals(); return;
+    }
     if (el.hasAttribute && el.hasAttribute('data-line')) {
       S.sheetValues = S.sheetValues || {};
       S.sheetValues[el.getAttribute('data-line')] = el.value;

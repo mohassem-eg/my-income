@@ -89,6 +89,42 @@
     });
   }
 
+  /* Zakat lives in its own two tables. Until the SQL has been run they are missing,
+     and that must never break the rest of the app. */
+  function missingTable(err) {
+    var m = String((err && err.message) || '');
+    return (err && (err.code === 'PGRST205' || err.code === '42P01')) ||
+      m.indexOf('Could not find the table') !== -1 || m.indexOf('schema cache') !== -1;
+  }
+
+  function loadZakat() {
+    return Promise.all([
+      client.from('zakat_years').select('*'),
+      client.from('zakat_payments').select('*')
+    ]).then(function (r) {
+      var bad = r.filter(function (x) { return x.error; })[0];
+      if (bad) {
+        if (missingTable(bad.error)) return { ready: false, years: [], payments: [] };
+        throw bad.error;
+      }
+      return { ready: true, years: r[0].data || [], payments: r[1].data || [] };
+    });
+  }
+
+  /* These two tables have no triggers: the client sets user_id and RLS checks it. */
+  function saveZakatYear(userId, year, base, rate) {
+    return unwrap(client.from('zakat_years')
+      .upsert({ user_id: userId, year: year, base: base, rate: rate }, { onConflict: 'user_id,year' })
+      .select().single());
+  }
+
+  function saveZakatPayment(userId, year, month, payee, amount) {
+    return unwrap(client.from('zakat_payments')
+      .upsert({ user_id: userId, year: year, month: month, payee: payee || '', amount: amount },
+        { onConflict: 'user_id,year,month' })
+      .select().single());
+  }
+
   function load() {
     var started = Date.now();
     return Promise.all([
@@ -229,6 +265,9 @@
     signOut: signOut,
     resetPassword: resetPassword,
     load: load,
+    loadZakat: loadZakat,
+    saveZakatYear: saveZakatYear,
+    saveZakatPayment: saveZakatPayment,
     addEntry: addEntry,
     updateEntry: updateEntry,
     deleteEntry: deleteEntry,
