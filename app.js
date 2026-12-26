@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.6.2';
+  var APP_VERSION = '1.6.3';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -37,6 +37,7 @@
     draft: null, draftErrors: {}, saving: false, saveError: '',
     exportScope: 'year', version: APP_VERSION,
     zakat: { ready: true, years: [], payments: [] }, zakatYear: null, newVersion: null,
+    expItems: { ready: true, items: [] }, expYear: null, expMonth: null,
     markDraft: null,
     sheetYear: new Date().getFullYear(), sheetMonth: new Date().getMonth() + 1,
     sheetValues: {}, reportTab: 'monthly'
@@ -91,7 +92,7 @@
       S.view = 'month';
       return true;
     }
-    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -141,6 +142,7 @@
           case 'export': html = V.exportView(S); break;
           case 'import': html = V.importView(S); break;
           case 'zakat': html = V.zakatView(S); break;
+          case 'expenses': html = V.expensesView(S); break;
           default: html = V.home(S);
         }
       }
@@ -237,7 +239,8 @@
 
   function updateTabs() {
     var map = { dash: 'dash', home: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
-      reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings' };
+      reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings',
+      zakat: 'zakat', expenses: 'expenses' };
     var active = map[S.view] || 'dash';
     Array.prototype.forEach.call(tabs.querySelectorAll('.tab'), function (b) {
       var v = b.getAttribute('data-view');
@@ -291,6 +294,7 @@
 
   function startSession(user) {
     loadZakat();
+    loadExpenseItems();
     loadPins();
     var same = S.user && S.user.id === user.id;
     S.user = user;
@@ -371,6 +375,77 @@
     if (line) line.textContent = over > 0
       ? 'دفعت أكتر من المستحق بـ ' + U.fmt(over) + ' ج.م'
       : (left > 0 ? 'فاضل ' + U.fmt(left) + ' ج.م لسه ما اتصرفوش' : 'تمام، مفيش باقي على السنة دي');
+  }
+
+  /* ------------------------------------------------------------------ expenses tab */
+  function loadExpenseItems(force) {
+    return DB.loadExpenseItems().then(function (r) {
+      S.expItems = r;
+      if (!S.expYear) S.expYear = new Date().getFullYear();
+      if (!S.expMonth) S.expMonth = new Date().getMonth() + 1;
+      if (force) U.toast(r.ready ? 'المصاريف جاهزة' : 'الجدول لسه مش موجود', r.ready ? 'good' : 'bad');
+      render();
+    }).catch(function (err) {
+      if (window.console) console.error('expenses:', err && err.stack || err);
+      S.expItems = { ready: false, items: [], error: DB.describe(err) };
+      render();
+    });
+  }
+
+  function expItemFor(slot) {
+    var y = S.expYear, m = S.expMonth;
+    return (S.expItems.items || []).filter(function (r) {
+      return +r.year === +y && +r.month === +m && r.slot === slot;
+    })[0] || null;
+  }
+
+  function expValues(slot) {
+    var amtEl = document.querySelector('.ex-amt[data-slot="' + slot + '"]');
+    var nameEl = document.querySelector('.ex-name[data-slot="' + slot + '"]');
+    return {
+      amount: amtEl ? (C.parseAmount(amtEl.value) || 0) : 0,
+      label: nameEl && nameEl.tagName === 'INPUT' ? nameEl.value.trim() : (nameEl ? nameEl.textContent.trim() : '')
+    };
+  }
+
+  function saveExpenseSlot(slot, extra) {
+    var v = expValues(slot);
+    var cur = expItemFor(slot);
+    var pinned = extra && extra.pinned !== undefined ? extra.pinned : !!(cur && cur.pinned);
+    var label = extra && extra.label !== undefined ? extra.label : v.label;
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return Promise.resolve(); }
+    return DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, label, v.amount, pinned)
+      .then(function () {
+        U.toast('اتحفظ', 'good');
+        return loadExpenseItems();
+      }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function pinExpenseSlot(slot) {
+    var v = expValues(slot);
+    if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
+    if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
+    var key = 'c' + Date.now().toString(36);
+    DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, key, v.label, v.amount, true)
+      .then(function (saved) {
+        S.expItems.items = (S.expItems.items || []).concat([saved]);
+        return DB.updateExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, { label: '', amount: 0 })
+          .then(function (cleared) {
+            S.expItems.items = S.expItems.items.filter(function (r) { return r.id !== cleared.id; }).concat([cleared]);
+          });
+      })
+      .then(function () { U.toast('اتثبت — هيبقى بند ثابت', 'good'); render(); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function unpinExpenseSlot(slot) {
+    var rows = (S.expItems.items || []).filter(function (r) { return r.slot === slot; });
+    if (!rows.length) return;
+    Promise.all(rows.map(function (r) {
+      return DB.updateExpenseItem(S.user && S.user.id, +r.year, +r.month, slot, { pinned: false });
+    })).then(function () { return loadExpenseItems(); })
+      .then(function () { U.toast('اتشال التثبيت', 'good'); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
   /* ------------------------------------------------------------------ pins */
@@ -1067,6 +1142,9 @@
       case 'toggle-pin': togglePin(d.source); break;
       case 'zakat-year': S.zakatYear = (S.zakatYear || new Date().getFullYear()) + (+d.dir); render(); break;
       case 'zakat-retry': loadZakat(true); break;
+      case 'expenses-retry': loadExpenseItems(true); break;
+      case 'exp-pin': pinExpenseSlot(d.slot); break;
+      case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;
       case 'import-review': reviewImport(); break;
       case 'import-save': startImport(false); break;
@@ -1108,6 +1186,10 @@
     if (el.getAttribute && el.getAttribute('data-input') === 'sheet-year') {
       S.sheetYear = +el.value; S.sheetValues = {}; render(); return;
     }
+    if (el.getAttribute && el.getAttribute('data-input') === 'exp-month') { S.expMonth = +el.value; render(); return; }
+    if (el.getAttribute && el.getAttribute('data-input') === 'exp-year') { S.expYear = +el.value; render(); return; }
+    if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
+    if (el.classList && el.classList.contains('ex-name')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }
     if (el.classList && el.classList.contains('zk-amt')) { zakatSavePayment(+el.getAttribute('data-month')); return; }
     if (el.classList && el.classList.contains('zk-payee')) { zakatSavePayment(+el.getAttribute('data-month')); return; }

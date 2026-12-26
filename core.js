@@ -821,6 +821,63 @@
     return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
   }
 
+  /* ---------- expenses tab ----------
+     Eight fixed lines, four free slots, and any slot he pins becoming a permanent
+     line. Nothing here ever reaches an income total. */
+  var EXPENSE_FIXED = [
+    { slot: 'fuel', label: 'بنزين العربية' },
+    { slot: 'electricity', label: 'كهرباء' },
+    { slot: 'water', label: 'المية' },
+    { slot: 'gas', label: 'الغاز' },
+    { slot: 'car_service', label: 'صيانة للعربية' },
+    { slot: 'marwan', label: 'تدريبات لمروان' },
+    { slot: 'noura', label: 'تدريبات لنورا' },
+    { slot: 'kids', label: 'تدريبات للأبناء' }
+  ];
+  var FREE_SLOTS = ['slot1', 'slot2', 'slot3', 'slot4'];
+
+  function isFixedSlot(slot) {
+    return EXPENSE_FIXED.some(function (f) { return f.slot === slot; });
+  }
+
+  function expenseBoard(rows, year, month) {
+    var all = rows || [];
+    var mine = all.filter(function (r) { return +r.year === +year && +r.month === +month; });
+    var bySlot = {};
+    mine.forEach(function (r) { bySlot[r.slot] = r; });
+
+    /* the latest pinned row for a custom slot is the one that repeats */
+    var pinnedLatest = {};
+    all.filter(function (r) { return r.pinned; })
+      .slice()
+      .sort(function (a, b) { return (+a.year - +b.year) || (+a.month - +b.month); })
+      .forEach(function (r) { pinnedLatest[r.slot] = r; });
+
+    var lines = EXPENSE_FIXED.map(function (f) {
+      var r = bySlot[f.slot];
+      return { key: 'f:' + f.slot, slot: f.slot, label: f.label, fixed: true, editableLabel: false,
+        pinned: false, amount: r ? num(r.amount) : null, rowId: r ? r.id : null, carried: false };
+    });
+
+    Object.keys(pinnedLatest).forEach(function (slot) {
+      if (isFixedSlot(slot) || FREE_SLOTS.indexOf(slot) !== -1) return;
+      var p = pinnedLatest[slot];
+      var r = bySlot[slot];
+      lines.push({ key: 'p:' + slot, slot: slot, label: p.label || '', fixed: false, editableLabel: false,
+        pinned: true, amount: r ? num(r.amount) : num(p.amount), rowId: r ? r.id : null, carried: !r });
+    });
+
+    FREE_SLOTS.forEach(function (slot) {
+      var r = bySlot[slot];
+      lines.push({ key: 's:' + slot, slot: slot, label: r ? (r.label || '') : '', fixed: false,
+        editableLabel: true, pinned: false, amount: r ? num(r.amount) : null,
+        rowId: r ? r.id : null, carried: false, free: true });
+    });
+
+    var total = lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+    return { year: +year, month: +month, lines: lines, total: round2(total) };
+  }
+
   function sortSources(list) {
     return (list || []).slice().sort(function (a, b) {
       var sa = a.sort_order == null ? 999 : a.sort_order;
@@ -874,6 +931,9 @@
     canonDetail: canonDetail,
     displayName: displayName,
     zakatSummary: zakatSummary,
+    EXPENSE_FIXED: EXPENSE_FIXED,
+    FREE_SLOTS: FREE_SLOTS,
+    expenseBoard: expenseBoard,
     zakatYears: zakatYears,
     DISPLAY_NAMES: DISPLAY_NAMES,
     matchEntries: matchEntries,

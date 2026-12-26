@@ -112,6 +112,29 @@
   }
 
   /* These two tables have no triggers: the client sets user_id and RLS checks it. */
+  function loadExpenseItems() {
+    return client.from('expense_items').select('*').then(function (r) {
+      if (r.error) {
+        if (missingTable(r.error)) return { ready: false, items: [] };
+        throw r.error;
+      }
+      return { ready: true, items: r.data || [] };
+    });
+  }
+
+  function saveExpenseItem(userId, year, month, slot, label, amount, pinned) {
+    return unwrap(client.from('expense_items')
+      .upsert({ user_id: userId, year: year, month: month, slot: slot, label: label || '',
+        amount: amount || 0, pinned: !!pinned }, { onConflict: 'user_id,year,month,slot' })
+      .select().single());
+  }
+
+  function updateExpenseItem(userId, year, month, slot, patch) {
+    return unwrap(client.from('expense_items').update(clean(patch))
+      .eq('user_id', userId).eq('year', year).eq('month', month).eq('slot', slot)
+      .select().single());
+  }
+
   function saveZakatYear(userId, year, base, rate) {
     return unwrap(client.from('zakat_years')
       .upsert({ user_id: userId, year: year, base: base, rate: rate }, { onConflict: 'user_id,year' })
@@ -266,6 +289,9 @@
     resetPassword: resetPassword,
     load: load,
     loadZakat: loadZakat,
+    loadExpenseItems: loadExpenseItems,
+    saveExpenseItem: saveExpenseItem,
+    updateExpenseItem: updateExpenseItem,
     saveZakatYear: saveZakatYear,
     saveZakatPayment: saveZakatPayment,
     addEntry: addEntry,

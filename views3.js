@@ -516,6 +516,88 @@
     return html;
   }
 
+  /* ============================================================ my expenses */
+  function expensesView(S) {
+    var st = S.expItems || { ready: true, items: [] };
+    if (st.ready === false) {
+      return '<section class="section fade-up"><div class="card">' +
+        '<div class="section-title"><span>مصاريفي</span></div>' +
+        '<div class="empty">' + sunSvg(56) + '<h3>لسه محتاج تشغيل الكود</h3>' +
+        '<p>المصاريف محتاجة جدول واحد في قاعدة البيانات. شغّل بلوك <b>expenses.sql</b> مرة واحدة من SQL Editor.</p></div>' +
+        '<button class="btn ghost block" data-action="expenses-retry" type="button">جرّب تاني</button>' +
+        '</div></section>';
+    }
+    var year = S.expYear || new Date().getFullYear();
+    var month = S.expMonth || new Date().getMonth() + 1;
+    var board = C.expenseBoard(st.items, year, month);
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(year) === -1) years.push(year);
+    years.sort(function (a, b) { return b - a; });
+
+    /* income side, read only */
+    var monthIncome = C.monthSummary(S.entries, S.expenses, year, month);
+    var yearIncome = C.yearSummary(S.entries, S.expenses, year);
+    var yearExpenses = 0;
+    st.items.forEach(function (r) { if (+r.year === year) yearExpenses += (C.parseAmount(r.amount) || 0); });
+    var savedMonth = monthIncome.income === null ? null : C.round2(monthIncome.income - board.total);
+    var savedYear = C.round2(yearIncome.income - C.round2(yearExpenses));
+
+    var line = function (l) {
+      var carried = l.carried ? ' carried' : '';
+      return '<div class="ex-row' + (l.pinned ? ' pinned' : '') + '">' +
+        (l.editableLabel
+          ? '<input class="ex-name" data-slot="' + esc(l.slot) + '" type="text" placeholder="اسم المصروف" value="' + esc(l.label) + '">'
+          : '<span class="ex-name fixed">' + esc(l.label) +
+            (l.pinned ? '<button class="ex-unpin" data-action="exp-unpin" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل التثبيت">✕</button>' : '') +
+            '</span>') +
+        '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+        (l.amount === null || l.amount === undefined ? '' : String(l.amount)) + '">' +
+        (l.editableLabel
+          ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
+          : '') +
+        '</div>';
+    };
+
+    var fixed = board.lines.filter(function (l) { return l.fixed || l.pinned; });
+    var free = board.lines.filter(function (l) { return l.free; });
+
+    return '<section class="section fade-up">' +
+      '<div class="row" style="gap:8px;margin-bottom:12px">' +
+      '<select data-input="exp-month" style="flex:1">' +
+      C.MONTHS_AR.map(function (n, i) {
+        return '<option value="' + (i + 1) + '"' + ((i + 1) === month ? ' selected' : '') + '>' + n + '</option>';
+      }).join('') + '</select>' +
+      '<select data-input="exp-year" style="flex:1">' +
+      years.map(function (y) { return '<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
+      '</select></div>' +
+
+      '<div class="hero-total">' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>إجمالي المصاريف ' + C.monthName(month) + '</div>' +
+      '<div class="ht-amt" id="exTotal">' + fmt(board.total) + '</div>' +
+      '<div class="ht-cur">ج.م</div>' +
+      '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
+      '<div><span>اللي حوشته الشهر ده</span><b id="exSaved">' + (savedMonth === null ? '—' : fmt(savedMonth)) + '</b></div>' +
+      '<div><span>دخل الشهر</span><b>' + (monthIncome.income === null ? '—' : fmt(monthIncome.income)) + '</b></div>' +
+      '</div></div>' +
+
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>مصاريف الشهر</span></div>' +
+      fixed.map(line).join('') +
+      '</div>' +
+
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>مصاريف أخرى</span><span class="small muted">ثبّت أي بند يبقى ثابت</span></div>' +
+      free.map(line).join('') +
+      '</div>' +
+
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>السنة ' + year + '</span></div>' +
+      '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? '—' : fmt(yearIncome.income)) + ' ج.م</span></div>' +
+      '<div class="kv"><span>مصاريف السنة</span><span>' + fmt(C.round2(yearExpenses)) + ' ج.م</span></div>' +
+      '<div class="kv"><span>اللي حوشته في السنة</span><span>' + fmt(savedYear) + ' ج.م</span></div>' +
+      '</div></section>';
+  }
+
   /* ============================================================ zakat */
   function zakatView(S) {
     var z = S.zakat || { ready: true, years: [], payments: [] };
@@ -594,6 +676,7 @@
   V.home = home;
   V.pinTemplates = pinTemplates;
   V.zakatView = zakatView;
+  V.expensesView = expensesView;
   V.importView = importView;
   V.monthDetails = monthDetails;
   V.reports = reports;
