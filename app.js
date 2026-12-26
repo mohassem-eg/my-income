@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.5';
+  var APP_VERSION = '1.7.6';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -666,6 +666,39 @@
     zkTimer[id] = setTimeout(function () { zakatSaveEntry(id); }, 1100);
   }
 
+  /* Old English detail names are folded into the Arabic lines he uses now: a row
+     whose name maps onto another name is either dropped (when the Arabic row is
+     already there) or renamed, so the chips list each line once. */
+  function cleanupDetailNames() {
+    if (!S.user) return;
+    var flag = 'mi.details.clean.v1.' + S.user.id;
+    if (localStorage.getItem(flag)) return;
+    var rows = S.details || [];
+    if (!rows.length) { localStorage.setItem(flag, '1'); return; }
+    var bySource = {};
+    rows.forEach(function (d) { (bySource[String(d.source_id)] = bySource[String(d.source_id)] || []).push(d); });
+    var work = [];
+    Object.keys(bySource).forEach(function (sid) {
+      var list = bySource[sid];
+      var keeper = {};
+      list.forEach(function (d) { var k = C.canonDetail(d.name); if (!keeper[k]) keeper[k] = d; });
+      list.forEach(function (d) {
+        var canon = C.canonDetail(d.name);
+        if (canon === String(d.name).trim()) return;
+        var have = keeper[canon];
+        if (!have || String(have.id) === String(d.id)) {
+          work.push(DB.addDetail({ source_id: d.source_id, name: canon }).catch(function () {}));
+        }
+        work.push(DB.deleteDetail(d.id).catch(function () {}));
+      });
+    });
+    if (!work.length) { localStorage.setItem(flag, '1'); return; }
+    Promise.all(work).then(function () {
+      localStorage.setItem(flag, '1');
+      return loadData(true);
+    }).catch(function () {});
+  }
+
   /* ------------------------------------------------------------------ pins */
   function sheetBlockFor(sourceId) {
     var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
@@ -867,6 +900,7 @@
       saveCache();
       parseHash();
       render();
+      setTimeout(cleanupDetailNames, 800);
       return ensureDefaults();
     }).catch(function (err) {
       S.errorText = DB.describe(err);
