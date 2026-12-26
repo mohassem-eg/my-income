@@ -280,7 +280,7 @@
     var legend = S.sources.map(function (s) {
       var off = S.hidden.indexOf(String(s.id)) !== -1;
       return '<button type="button" class="lg ' + (off ? 'off' : '') + '" data-action="toggle-source" data-source="' + esc(s.id) + '">' +
-        '<span class="swatch" style="background:' + esc(s.color) + '"></span>' + esc(s.name) + '</button>';
+        '<span class="swatch" style="background:' + esc(s.color) + '"></span>' + esc(C.displayName(s.name)) + '</button>';
     }).join('');
 
     return '<div class="chart-wrap">' + svg + '</div>' +
@@ -304,7 +304,7 @@
       return '<div class="src-row">' +
         '<span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
         '<div style="flex:1;min-width:0">' +
-        '<div class="row between"><span class="nm">' + esc(r.s.name) + '</span></div>' +
+        '<div class="row between"><span class="nm">' + esc(C.displayName(r.s.name)) + '</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(3, (r.total / max) * 100) + '%;background:' + esc(r.s.color) + '"></i></div>' +
         '</div>' +
         '<span class="val">' + fmt(r.total) + '</span>' +
@@ -382,7 +382,7 @@
       return '<div class="divider"></div>' +
         '<div class="row between" style="margin-bottom:6px">' +
         '<span class="row" style="gap:7px"><span class="swatch" style="width:9px;height:9px;border-radius:3px;background:' + esc(s.color) + '"></span>' +
-        '<b style="font-size:13px">' + esc(s.name) + '</b></span>' +
+        '<b style="font-size:13px">' + esc(C.displayName(s.name)) + '</b></span>' +
         '<span class="amount small muted">' + fmt(bySource[String(s.id)]) + '</span></div>' +
         items.map(function (e) { return entryRow(S, e); }).join('');
     }).join('');

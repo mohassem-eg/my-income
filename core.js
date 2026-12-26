@@ -36,6 +36,14 @@
     'Rent': ['#FF9F45']
   };
 
+  /* What the app shows for a source. The stored name stays as it is, so the
+     import block and every saved row keep matching. */
+  var DISPLAY_NAMES = { 'Eman': 'إيمان' };
+
+  function displayName(name) {
+    return DISPLAY_NAMES[name] || name;
+  }
+
   function paintSources(list) {
     return (list || []).map(function (s) {
       var old = OLD_COLORS[s.name];
@@ -501,25 +509,21 @@
     return { untouched: false, typed: parseAmount(raw) };
   }
 
-  /* The month sheet opens with last month's numbers in the rows this month has none for.
-     Only the immediately previous calendar month counts: his history has gaps on purpose,
-     and a value must never be pulled across one as if the months existed. */
-  function withCarry(sheet, entries, sources, year, month) {
-    var y = +year, m = +month;
-    var pm = m === 1 ? 12 : m - 1;
-    var py = m === 1 ? y - 1 : y;
-    var prev = filterEntries(entries, sources, { year: py, month: pm });
-    if (!prev.length) return sheet;
+  /* A pinned source repeats its numbers into a new month. Only a line with nothing
+     saved for that month is filled, so a saved or imported value is never overwritten
+     and never counted twice. The template is kept by the app, per source. */
+  function pinKey(label) { return label === null || label === undefined ? '' : canonDetail(label); }
+
+  function applyPins(sheet, pins) {
     (sheet.blocks || []).forEach(function (b) {
+      var tpl = pins && pins[String(b.source.id)];
+      if (!tpl) return;
       b.lines.forEach(function (l) {
         if (l.amount !== null) return;
-        var hits = matchEntries(prev, b.source, l.label);
-        if (!hits.length) return;
-        var sum = hits.reduce(function (a, h) { return a + num(h.amount); }, 0);
-        if (!sum) return;
-        l.amount = round2(sum);
+        var v = tpl[pinKey(l.label)];
+        if (v === undefined || v === null || v === '') return;
+        l.amount = round2(num(v));
         l.carried = true;
-        l.carriedFrom = py + '-' + ('0' + pm).slice(-2);
       });
       b.total = round2(b.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0));
       b.hasAny = b.lines.some(function (l) { return l.amount !== null; });
@@ -528,6 +532,19 @@
       return a + b.lines.reduce(function (x, l) { return x + (l.amount || 0); }, 0);
     }, 0));
     return sheet;
+  }
+
+  /* What a source's pin should remember: every line that has a number on screen now. */
+  function pinTemplate(block, values) {
+    var tpl = {};
+    (block.lines || []).forEach(function (l) {
+      var raw = values && Object.prototype.hasOwnProperty.call(values, l.key) ? values[l.key] : l.amount;
+      if (raw === null || raw === undefined || String(raw).trim() === '') return;
+      var v = parseAmount(raw);
+      if (v === null || !v) return;
+      tpl[pinKey(l.label)] = round2(v);
+    });
+    return tpl;
   }
 
   function sheetPlan(sheet, values) {
@@ -777,8 +794,12 @@
     SHEET_LINES: SHEET_LINES,
     linesForSource: linesForSource,
     buildSheet: buildSheet,
-    withCarry: withCarry,
+    applyPins: applyPins,
+    pinTemplate: pinTemplate,
+    pinKey: pinKey,
     canonDetail: canonDetail,
+    displayName: displayName,
+    DISPLAY_NAMES: DISPLAY_NAMES,
     matchEntries: matchEntries,
     DETAIL_ALIASES: DETAIL_ALIASES,
     sheetPlan: sheetPlan,

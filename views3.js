@@ -289,7 +289,7 @@
       return '<div class="src-row">' +
         '<span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
         '<div style="flex:1;min-width:0">' +
-        '<div class="row between"><span class="nm">' + esc(r.s.name) + '</span>' +
+        '<div class="row between"><span class="nm">' + esc(C.displayName(r.s.name)) + '</span>' +
         '<span class="tiny muted">' + (st.yearTotal ? Math.round((r.total / st.yearTotal) * 100) : 0) + '%</span></div>' +
         '<div class="bar"><i style="width:' + Math.max(3, (r.total / max) * 100) + '%;background:' + esc(r.s.color) + '"></i></div>' +
         '</div><span class="val">' + fmt(r.total) + '</span></div>';
@@ -317,7 +317,7 @@
 
     var legend = rows.map(function (r) {
       return '<div class="lg-row"><span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
-        '<span class="lg-name">' + esc(r.s.name) + '</span>' +
+        '<span class="lg-name">' + esc(C.displayName(r.s.name)) + '</span>' +
         '<span class="lg-pct">' + (st.yearTotal ? Math.round((r.total / st.yearTotal) * 100) : 0) + '%</span></div>';
     }).join('');
 
@@ -352,22 +352,39 @@
     return fallback === null || fallback === undefined ? '' : String(fallback);
   }
 
-  function amountInput(line, values) {
+  var LINE_LABELS = { 'Eman': 'كشوفات العيادة + التحويلات (إيمان)' };
+
+  function amountInput(line, values, source) {
     var v = val(values, line.key, line.amount === null ? '' : line.amount);
     var filled = String(v).trim() !== '';
     var typedHere = !!(values && Object.prototype.hasOwnProperty.call(values, line.key));
     var carried = !!(line.carried && !typedHere);
     return '<div class="ml-line">' +
-      (line.label ? '<span class="ml-lbl">' + esc(line.label) + '</span>' : '<span class="ml-lbl muted">المبلغ</span>') +
+      (line.label
+        ? '<span class="ml-lbl">' + esc(line.label) + '</span>'
+        : '<span class="ml-lbl' + (source && LINE_LABELS[source.name] ? '' : ' muted') + '">' +
+          esc((source && LINE_LABELS[source.name]) || 'المبلغ') + '</span>') +
       '<input class="ml-amt ' + (filled ? 'has' : '') + (carried ? ' carried' : '') + '" type="text" inputmode="decimal" dir="ltr"' +
       (carried ? ' title="من الشهر اللي فات"' : '') +
       ' data-line="' + esc(line.key) + '" value="' + esc(v) + '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">' +
       '</div>';
   }
 
+  function pinButtons(b, S) {
+    var on = !!(S.pins && S.pins[String(b.source.id)]);
+    return '<span class="ml-pin-wrap">' +
+      '<button type="button" class="ml-pin' + (on ? ' on' : '') + '" data-action="toggle-pin" data-source="' +
+      esc(b.source.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6z"/><path d="M12 15v5"/></svg>' +
+      (on ? 'مثبّت' : 'تثبيت') + '</button>' +
+      (on ? '<button type="button" class="ml-pin-edit" data-action="pin-capture" data-source="' + esc(b.source.id) +
+        '">تحديث المثبّت</button>' : '') +
+      '</span>';
+  }
+
   function monthSheet(S) {
-    var sheet = C.withCarry(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth),
-      S.entries, S.sources, S.sheetYear, S.sheetMonth);
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), S.pins);
     var values = S.sheetValues || {};
     var years = C.yearsWithData(S.entries);
     if (years.indexOf(S.sheetYear) === -1) years.push(S.sheetYear);
@@ -376,27 +393,28 @@
     var carriedCount = sheet.blocks.reduce(function (n, b) {
       return n + b.lines.filter(function (l) { return l.carried; }).length;
     }, 0);
+    var pinnedCount = Object.keys(S.pins || {}).length;
     var carryNote = carriedCount
-      ? '<div class="ml-carry-note">' + carriedCount + ' خانة جاية من الشهر اللي فات. عدّلها لو اتغيرت، ولو سبتها زي ما هي هتتحفظ بنفس الرقم.</div>'
-      : '';
+      ? '<div class="ml-carry-note">' + carriedCount + ' خانة جاية من مصدر مثبّت. عدّلها لو اتغيرت، ولو سبتها زي ما هي هتتحفظ بنفس الرقم.</div>'
+      : (pinnedCount ? '<div class="ml-carry-note quiet">فيه ' + pinnedCount + ' مصدر مثبّت، والشهر ده فيه أرقام محفوظة بالفعل فمفيش حاجة اتنسخت فوقيها.</div>' : '');
     var blocks = sheet.blocks.map(function (b) {
       if (b.split) {
         return '<div class="ml-blk">' +
           '<div class="ml-head"><span class="ml-num">' + b.number + '.</span>' +
-          '<span class="ml-name">' + esc(b.source.name) + '</span></div>' +
+          '<span class="ml-name">' + esc(C.displayName(b.source.name)) + '</span>' + pinButtons(b, S) + '</div>' +
           '<div class="ml-sub">' + esc(DESCRIPTORS[b.source.name] || '') + '</div>' +
           '<div class="ml-table">' +
-          b.lines.map(function (l) { return amountInput(l, values); }).join('') +
-          '<div class="ml-total-row"><span>Total ' + esc(b.source.name) + '</span>' +
+          b.lines.map(function (l) { return amountInput(l, values, b.source); }).join('') +
+          '<div class="ml-total-row"><span>Total ' + esc(C.displayName(b.source.name)) + '</span>' +
           '<b class="ml-sum' + (b.total ? '' : ' empty') + '" data-sum-for="' + esc(b.source.id) + '">' + (b.total ? fmt(b.total) : '—') + '</b></div>' +
           '</div></div>';
       }
       var line = b.lines[0];
       return '<div class="ml-blk">' +
         '<div class="ml-head"><span class="ml-num">' + b.number + '.</span>' +
-        '<span class="ml-name">' + esc(b.source.name) + '</span></div>' +
+        '<span class="ml-name">' + esc(C.displayName(b.source.name)) + '</span>' + pinButtons(b, S) + '</div>' +
         (DESCRIPTORS[b.source.name] ? '<div class="ml-sub">' + esc(DESCRIPTORS[b.source.name]) + '</div>' : '') +
-        amountInput(line, values) +
+        amountInput(line, values, b.source) +
         '</div>';
     }).join('');
 
@@ -428,8 +446,7 @@
   }
 
   function refreshSheetTotals(S) {
-    var sheet = C.withCarry(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth),
-      S.entries, S.sources, S.sheetYear, S.sheetMonth);
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), S.pins);
     var plan = C.sheetPlan(sheet, S.sheetValues || {});
     var el = document.getElementById('sheetSubtotal');
     if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';

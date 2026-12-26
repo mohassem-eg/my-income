@@ -4,7 +4,18 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.4.1';
+  var APP_VERSION = '1.4.2';
+
+  /* Which sources repeat their numbers into a new month. Kept on this phone, per
+     account: nothing is written to the server until he saves a month. */
+  function pinStoreKey() { return 'mi.pins.' + ((S.user && S.user.id) || 'anon'); }
+  function loadPins() {
+    try { S.pins = JSON.parse(localStorage.getItem(pinStoreKey()) || '{}') || {}; }
+    catch (e) { S.pins = {}; }
+  }
+  function savePins() {
+    try { localStorage.setItem(pinStoreKey(), JSON.stringify(S.pins || {})); } catch (e) {}
+  }
   var CACHE_PREFIX = 'mi.cache.v1.';
 
   var view = document.getElementById('view');
@@ -239,6 +250,7 @@
   }
 
   function startSession(user) {
+    loadPins();
     var same = S.user && S.user.id === user.id;
     S.user = user;
     S.email = user.email || '';
@@ -247,6 +259,44 @@
     else if (!same) { S.status = 'loading'; }
     render();
     loadData(same);
+  }
+
+  /* ------------------------------------------------------------------ pins */
+  function sheetBlockFor(sourceId) {
+    var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
+    return sheet.blocks.filter(function (b) { return String(b.source.id) === String(sourceId); })[0] || null;
+  }
+
+  function togglePin(sourceId) {
+    var id = String(sourceId);
+    S.pins = S.pins || {};
+    if (S.pins[id]) {
+      delete S.pins[id];
+      savePins(); U.toast('اتشال التثبيت', 'good'); render(); return;
+    }
+    var block = sheetBlockFor(id);
+    if (!block) return;
+    var tpl = C.pinTemplate(block, S.sheetValues || {});
+    if (!Object.keys(tpl).length) {
+      U.toast('اكتب مبلغ الأول، وبعدها ثبّته', 'bad'); return;
+    }
+    S.pins[id] = tpl;
+    savePins();
+    U.toast('اتثبت — الأرقام دي هتنزل في كل شهر جديد', 'good');
+    render();
+  }
+
+  function capturePin(sourceId) {
+    var id = String(sourceId);
+    var block = sheetBlockFor(id);
+    if (!block) return;
+    var tpl = C.pinTemplate(block, S.sheetValues || {});
+    if (!Object.keys(tpl).length) { U.toast('مفيش أرقام تتثبت', 'bad'); return; }
+    S.pins = S.pins || {};
+    S.pins[id] = tpl;
+    savePins();
+    U.toast('اتحدث المثبّت', 'good');
+    render();
   }
 
   /* ------------------------------------------------------------------ import */
@@ -293,7 +343,12 @@
 
     var byName = {};
     (S.sources || []).forEach(function (s) { byName[String(s.name).toLowerCase()] = s; });
-    var missing = p.sourceNames.filter(function (n) { return !byName[n.toLowerCase()]; });
+    /* a block may name a source the way the app shows it */
+    var SOURCE_ALIASES = { 'إيمان': 'Eman' };
+    function canonSource(n) { return SOURCE_ALIASES[String(n).trim()] || String(n).trim(); }
+    var missing = p.sourceNames.map(canonSource).filter(function (n, i, all) {
+      return all.indexOf(n) === i && !byName[n.toLowerCase()];
+    });
 
     var work = missing.reduce(function (chain, name) {
       return chain.then(function () {
@@ -311,7 +366,7 @@
       var rows = p.rows.map(function (r) {
         return {
           entry_date: r.ym + '-01',
-          source_id: byName[r.source.toLowerCase()].id,
+          source_id: byName[canonSource(r.source).toLowerCase()].id,
           amount: r.amount,
           detail: r.detail ? C.canonDetail(r.detail) : null
         };
@@ -879,6 +934,8 @@
         U.toast('نزل ملف الشهر. خليه في مكان خاص.', 'good');
         break;
       }
+      case 'toggle-pin': togglePin(d.source); break;
+      case 'pin-capture': capturePin(d.source); break;
       case 'import-review': reviewImport(); break;
       case 'import-save': startImport(false); break;
       case 'import-save-confirmed': startImport(true); break;

@@ -34,7 +34,7 @@
       '<select id="source_id" name="source_id">' +
       '<option value="">— اختار —</option>' +
       S.sources.map(function (s) {
-        return '<option value="' + esc(s.id) + '"' + (String(d.source_id) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+        return '<option value="' + esc(s.id) + '"' + (String(d.source_id) === String(s.id) ? ' selected' : '') + '>' + esc(C.displayName(s.name)) + '</option>';
       }).join('') +
       '</select>' +
       (err.source_id ? '<span class="error">' + esc(err.source_id) + '</span>' : '') +
@@ -102,7 +102,7 @@
         '<div class="row" style="gap:9px;min-width:0">' +
         '<span class="swatch" style="width:12px;height:12px;border-radius:4px;background:' + esc(s.color) + '"></span>' +
         '<div style="min-width:0">' +
-        '<div style="font-weight:800;font-size:14px">' + esc(s.name) + (s.is_default ? ' <span class="tiny muted">· أساسي</span>' : '') + '</div>' +
+        '<div style="font-weight:800;font-size:14px">' + esc(C.displayName(s.name)) + (s.is_default ? ' <span class="tiny muted">· أساسي</span>' : '') + '</div>' +
         '<div class="tiny muted">' + count + ' سجل · ' + fmt(total) + ' ج.م في ' + S.year + '</div>' +
         '</div></div>' +
         '<div class="row" style="gap:6px">' +
