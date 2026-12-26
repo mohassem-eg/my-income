@@ -383,7 +383,52 @@
     return plan;
   }
 
+  /* ============================================================ import */
+  function importView(S) {
+    var p = S.importPreview;
+    var html = '<section class="section fade-up">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>استيراد بيانات قديمة</span></div>' +
+      '<div class="notice">الصق الكلام اللي جالك في الشات، أو اختار الملف من الموبايل. مش هيتحفظ حاجة قبل ما تشوف كل شهر ومصادره وتوافق.</div>' +
+      '<div class="field"><label>الملف</label>' +
+      '<input id="importFile" type="file" accept=".txt,.csv,text/plain" dir="ltr"></div>' +
+      '<div class="field"><label>أو الصق هنا</label>' +
+      '<textarea id="importText" rows="7" dir="ltr" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="2024-01 | Rent | 3800 | Dar Misr">' +
+      esc(S.importText || '') + '</textarea></div>' +
+      '<button class="btn primary block" data-action="import-review" type="button">راجع البيانات</button>' +
+      '</div>';
+
+    if (p) {
+      html += '<div class="card" style="margin-top:12px">' +
+        '<div class="section-title"><span>اللي هيتحفظ</span><span class="small muted">' + p.rows.length + ' صف</span></div>' +
+        '<div class="kv"><span>عدد الشهور</span><span>' + p.months.length + '</span></div>' +
+        '<div class="kv"><span>الإجمالي</span><span>' + fmt(p.total) + ' ج.م</span></div>' +
+        (p.errors.length ? '<div class="notice bad" style="margin-top:10px">فيه ' + p.errors.length + ' سطر مش مفهوم، ومش هيتحفظ منهم حاجة. صلّحهم وبعدين راجع تاني:' +
+          '<ul style="margin:8px 0 0;padding-inline-start:18px">' +
+          p.errors.slice(0, 8).map(function (e) {
+            return '<li>سطر ' + e.line + ': ' + esc(e.msg) + '</li>';
+          }).join('') + '</ul></div>' : '') +
+        '</div>';
+
+      html += '<div class="card" style="margin-top:12px">' +
+        '<div class="section-title"><span>شهر بشهر</span></div>' +
+        p.months.map(function (m) {
+          var y = m.ym.slice(0, 4), mo = +m.ym.slice(5);
+          return '<div class="ml-line" style="justify-content:space-between">' +
+            '<span class="ml-lbl">' + C.monthName(mo) + ' ' + y + '</span>' +
+            '<b style="font-variant-numeric:tabular-nums">' + fmt(m.total) + '</b>' +
+            '</div>';
+        }).join('') +
+        (p.errors.length ? '' :
+          '<button class="btn primary block" data-action="import-save" type="button" style="margin-top:14px">احفظ الكل</button>') +
+        '<button class="btn ghost block" data-action="import-clear" type="button" style="margin-top:8px">امسح</button>' +
+        '</div>';
+    }
+    return html;
+  }
+
   V.home = home;
+  V.importView = importView;
   V.monthDetails = monthDetails;
   V.reports = reports;
   V.monthSheet = monthSheet;

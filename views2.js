@@ -158,6 +158,7 @@
       '<div class="section-title"><span>البيانات</span></div>' +
       '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
+      '<button class="btn block ghost" data-action="nav" data-view="import" type="button" style="margin-top:8px">استيراد بيانات قديمة</button>' +
       '<button class="btn block ghost" data-action="marks-manager" type="button" style="margin-top:8px">علامات الشهور</button>' +
       '</div></section>' +
 

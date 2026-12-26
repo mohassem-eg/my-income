@@ -570,6 +570,68 @@
   }
 
   /* ---------- misc ---------- */
+  /* ---------- import: a plain block of lines the user pastes or picks ----------
+     Format, one entry per line:  2024-01 | Rent | 3800 | Dar Misr
+     Month, source and amount are required; the detail is optional. */
+  function normDigits(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  function parseImport(text) {
+    var rows = [], errors = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach(function (raw, i) {
+      var line = raw.trim();
+      if (!line || line.charAt(0) === '#') return;
+      var parts = line.split('|').map(function (x) { return x.trim(); });
+      if (parts.length < 3) {
+        errors.push({ line: i + 1, text: raw, msg: 'السطر ناقص: محتاج شهر | مصدر | مبلغ' });
+        return;
+      }
+      var ym = normDigits(parts[0]).replace(/\s+/g, '');
+      var m = /^(\d{4})-(\d{1,2})$/.exec(ym);
+      if (!m || +m[2] < 1 || +m[2] > 12) {
+        errors.push({ line: i + 1, text: raw, msg: 'الشهر مش مفهوم (المطلوب 2024-01)' });
+        return;
+      }
+      var source = parts[1];
+      if (!source) {
+        errors.push({ line: i + 1, text: raw, msg: 'اسم المصدر فاضي' });
+        return;
+      }
+      var amountRaw = normDigits(parts[2]).replace(/[\s,]/g, '');
+      if (!/^\d+(\.\d+)?$/.test(amountRaw) || !(+amountRaw > 0)) {
+        errors.push({ line: i + 1, text: raw, msg: 'المبلغ مش رقم' });
+        return;
+      }
+      rows.push({
+        ym: m[1] + '-' + ('0' + m[2]).slice(-2),
+        source: source,
+        amount: round2(+amountRaw),
+        detail: (parts[3] || '').trim(),
+        line: i + 1
+      });
+    });
+    var byMonth = {};
+    rows.forEach(function (r) { (byMonth[r.ym] = byMonth[r.ym] || []).push(r); });
+    var months = Object.keys(byMonth).sort().map(function (ym) {
+      var total = byMonth[ym].reduce(function (a, r) { return a + r.amount; }, 0);
+      var bySource = {};
+      byMonth[ym].forEach(function (r) { bySource[r.source] = round2((bySource[r.source] || 0) + r.amount); });
+      return { ym: ym, count: byMonth[ym].length, total: round2(total), bySource: bySource };
+    });
+    var sources = {};
+    rows.forEach(function (r) { sources[r.source] = true; });
+    return {
+      rows: rows,
+      errors: errors,
+      months: months,
+      total: round2(rows.reduce(function (a, r) { return a + r.amount; }, 0)),
+      sourceNames: Object.keys(sources)
+    };
+  }
+
   function sortSources(list) {
     return (list || []).slice().sort(function (a, b) {
       var sa = a.sort_order == null ? 999 : a.sort_order;
@@ -627,6 +689,8 @@
     toCSV: toCSV,
     csvFilename: csvFilename,
     sortSources: sortSources,
+    parseImport: parseImport,
+    normDigits: normDigits,
     sourceName: sourceName
   };
 });

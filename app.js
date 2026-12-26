@@ -79,7 +79,7 @@
       S.view = 'month';
       return true;
     }
-    if (['dash', 'months', 'sources', 'settings', 'export', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -127,6 +127,7 @@
           case 'sources': html = V.sources(S); break;
           case 'settings': html = V.settings(S); break;
           case 'export': html = V.exportView(S); break;
+          case 'import': html = V.importView(S); break;
           default: html = V.home(S);
         }
       }
@@ -236,6 +237,85 @@
     else if (!same) { S.status = 'loading'; }
     render();
     loadData(same);
+  }
+
+  /* ------------------------------------------------------------------ import */
+  function reviewImport() {
+    var el = document.getElementById('importText');
+    var text = el ? el.value : (S.importText || '');
+    S.importText = text;
+    var parsed = C.parseImport(text);
+    S.importPreview = (parsed.rows.length || parsed.errors.length) ? parsed : null;
+    if (!S.importPreview) { U.toast('مفيش سطور مفهومة', 'bad'); }
+    render();
+  }
+
+  function startImport(confirmed) {
+    var p = S.importPreview;
+    if (!p || !p.rows.length) { U.toast('راجع البيانات الأول', 'bad'); return; }
+    if (p.errors.length) { U.toast('فيه سطور مش مفهومة', 'bad'); return; }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    if (!confirmed) {
+      var months = {};
+      p.months.forEach(function (m) { months[m.ym] = true; });
+      var clash = (S.entries || []).filter(function (e) {
+        var d = C.dateOf ? C.dateOf(e) : (e.entry_date || '');
+        return months[String(d).slice(0, 7)];
+      });
+      if (clash.length) {
+        U.openSheet('تأكيد',
+          '<div class="notice">فيه ' + clash.length + ' سجل موجود بالفعل في الشهور اللي في الملف. لو كملت هيتضافوا فوقيهم، مش هيتمسحوا.</div>' +
+          '<button class="btn primary block" data-action="import-save-confirmed" type="button">أيوه، كمّل</button>' +
+          '<button class="btn ghost block" data-action="close-sheet" type="button">رجوع</button>');
+        return;
+      }
+    }
+    U.closeSheet();
+    U.toast('بيتحفظ…');
+
+    var byName = {};
+    (S.sources || []).forEach(function (s) { byName[String(s.name).toLowerCase()] = s; });
+    var missing = p.sourceNames.filter(function (n) { return !byName[n.toLowerCase()]; });
+
+    var work = missing.reduce(function (chain, name) {
+      return chain.then(function () {
+        var color = C.pickColor((S.sources || []).map(function (s) { return s.color; }));
+        var order = (S.sources || []).reduce(function (a, s) { return Math.max(a, s.sort_order || 0); }, 10) + 1;
+        return DB.addSource({ name: name, color: color, is_default: false, sort_order: order })
+          .then(function (saved) {
+            S.sources = C.sortSources((S.sources || []).concat([saved]));
+            byName[String(saved.name).toLowerCase()] = saved;
+          });
+      });
+    }, Promise.resolve());
+
+    work.then(function () {
+      var rows = p.rows.map(function (r) {
+        return {
+          entry_date: r.ym + '-01',
+          source_id: byName[r.source.toLowerCase()].id,
+          amount: r.amount,
+          detail: r.detail || null
+        };
+      });
+      var chunks = [];
+      for (var i = 0; i < rows.length; i += 40) chunks.push(rows.slice(i, i + 40));
+      return chunks.reduce(function (chain, chunk) {
+        return chain.then(function () {
+          return Promise.all(chunk.map(function (row) { return DB.addEntry(row); }));
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      S.importPreview = null;
+      S.importText = '';
+      return loadData(true).then(function () {
+        S.view = 'dash';
+        U.toast('اتحفظت ' + p.rows.length + ' سجل', 'good');
+        render();
+      });
+    }).catch(function (err) {
+      U.toast(DB.describe(err), 'bad');
+    });
   }
 
   function loadData(quiet) {
@@ -775,6 +855,10 @@
         U.toast('نزل ملف الشهر. خليه في مكان خاص.', 'good');
         break;
       }
+      case 'import-review': reviewImport(); break;
+      case 'import-save': startImport(false); break;
+      case 'import-save-confirmed': startImport(true); break;
+      case 'import-clear': S.importText = ''; S.importPreview = null; render(); break;
       case 'refresh': loadData(true); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;
@@ -809,6 +893,18 @@
     }
     if (el.getAttribute && el.getAttribute('data-input') === 'sheet-year') {
       S.sheetYear = +el.value; S.sheetValues = {}; render(); return;
+    }
+    if (el.id === 'importFile') {
+      var f = el.files && el.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        S.importText = String(reader.result || '');
+        reviewImport();
+      };
+      reader.onerror = function () { U.toast('مش قادر أقرا الملف', 'bad'); };
+      reader.readAsText(f);
+      return;
     }
     if (el.id === 'source_id') {
       var list = document.getElementById('detailList');
