@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.0';
+  var APP_VERSION = '1.7.1';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -988,6 +988,7 @@
   function commitSheet(plan) {
     U.closeSheet();
     var month = S.sheetMonth, year = S.sheetYear;
+    var backTo = S.view === 'sources' ? 'sources' : 'month';
     var fallbackDate = (function () {
       var today = C.todayISO();
       return today.slice(0, 7) === year + '-' + ('0' + month).slice(-2) ? today : year + '-' + ('0' + month).slice(-2) + '-01';
@@ -1006,7 +1007,7 @@
       return loadData(true).then(function () {
         S.monthView = { year: year, month: month };
         S.year = year; S.month = month;
-        S.view = 'month';
+        S.view = backTo;
         U.toast('اتحفظ الشهر', 'good');
         render();
       });
@@ -1113,7 +1114,15 @@
     var d = el.dataset || {};
 
     switch (a) {
-      case 'nav': S.view = d.view; S.focusId = ''; render(); break;
+      case 'nav':
+        S.view = d.view;
+        S.focusId = '';
+        if (d.view === 'sources' && !S.sheetYear) {
+          S.sheetYear = S.monthView.year;
+          S.sheetMonth = S.monthView.month;
+        }
+        render();
+        break;
       case 'set-year': S.year = +d.year; S.focusId = ''; render(); break;
       case 'set-month': S.month = +d.month; S.focusId = ''; render(); break;
       case 'open-month': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
@@ -1301,6 +1310,8 @@
     if (el.getAttribute && el.getAttribute('data-input') === 'sheet-year') {
       S.sheetYear = +el.value; S.sheetValues = {}; render(); return;
     }
+    if (el.getAttribute && el.getAttribute('data-input') === 'src-month') { S.sheetMonth = +el.value; render(); return; }
+    if (el.getAttribute && el.getAttribute('data-input') === 'src-year') { S.sheetYear = +el.value; render(); return; }
     if (el.getAttribute && el.getAttribute('data-input') === 'exp-month') { S.expMonth = +el.value; render(); return; }
     if (el.getAttribute && el.getAttribute('data-input') === 'exp-year') { S.expYear = +el.value; render(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }

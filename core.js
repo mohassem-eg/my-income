@@ -452,7 +452,12 @@
       return String(e.source_id) === String(source.id);
     });
     if (!mine.length) return [];
-    if (label === null) return [matchEntry(entries, source, null)].filter(Boolean);
+    /* a source without details takes every amount of the month, one box each */
+    if (label === null) {
+      return mine.slice().sort(function (a, b) {
+        return String(dateOf(a) || '').localeCompare(String(dateOf(b) || ''));
+      });
+    }
     var want = canonDetail(label);
     return mine.filter(function (e) { return canonDetail(e.detail) === want; });
   }

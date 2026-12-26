@@ -767,6 +767,7 @@
   V.monthDetails = monthDetails;
   V.reports = reports;
   V.monthSheet = monthSheet;
+  V.amountInput = amountInput;
   V.refreshSheetTotals = refreshSheetTotals;
   V.sunSvg = sunSvg;
 })(typeof window !== 'undefined' ? window : globalThis);

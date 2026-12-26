@@ -91,12 +91,28 @@
   }
 
   /* ============================ sources ============================ */
+  /* The sources screen is an entry surface too: the same boxes as the month
+     sheet, on the same records, so a number typed here is the same entry. */
   function sources(S) {
     var st = C.stats(S.entries, S.year);
+    var my = +S.sheetYear || S.monthView.year;
+    var mm = +S.sheetMonth || S.monthView.month;
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, my, mm), V.pinTemplates(S, my, mm));
+    var blockFor = {};
+    (sheet.blocks || []).forEach(function (b) { blockFor[String(b.source.id)] = b; });
+    var values = S.sheetBoxes || {};
     var rows = C.sortSources(S.sources).map(function (s) {
       var mine = (S.details || []).filter(function (d) { return String(d.source_id) === String(s.id); });
       var count = S.entries.filter(function (e) { return String(e.source_id) === String(s.id); }).length;
       var total = st.bySource[String(s.id)] || 0;
+      var block = blockFor[String(s.id)];
+      var monthTotal = block ? block.total : 0;
+      var entryBlock = block ? '<div class="ml-table src-entry">' +
+        block.lines.map(function (l) { return V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0); }).join('') +
+        '<div class="ml-total-row"><span>مجموع ' + C.monthName(mm) + '</span>' +
+        '<b class="ml-sum' + (monthTotal ? '' : ' empty') + '" data-sum-for="' + esc(s.id) + '">' +
+        (monthTotal ? fmt(monthTotal) : '—') + '</b></div>' +
+        '</div>' : '';
       return '<div class="src-card">' +
         '<div class="row between">' +
         '<div class="row" style="gap:9px;min-width:0">' +
@@ -116,6 +132,7 @@
           '<button class="icon-btn sm" data-action="del-source" data-id="' + esc(s.id) + '" type="button" aria-label="حذف">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>') +
         '</div></div>' +
+        entryBlock +
         (mine.length ? '<div style="margin-top:9px">' + mine.map(function (d) {
           return '<span class="detail-chip">' + esc(d.name) +
             '<button type="button" data-action="del-detail" data-id="' + esc(d.id) + '" aria-label="حذف التفصيل">×</button></span>';
@@ -123,9 +140,23 @@
         '</div>';
     }).join('');
 
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(my) === -1) years.push(my);
+    years.sort(function (a, b) { return b - a; });
     return '<section class="section fade-up">' +
       '<div class="section-title"><span>مصادر الدخل</span><span class="tiny muted">' + S.sources.length + ' مصدر</span></div>' +
+      '<div class="card" style="margin-bottom:12px">' +
+      '<div class="tiny muted" style="margin-bottom:8px">بتسجّل في شهر</div>' +
+      '<div class="row" style="gap:8px">' +
+      '<select data-input="src-month" style="flex:1">' +
+      C.MONTHS_AR.map(function (n, i) {
+        return '<option value="' + (i + 1) + '"' + ((i + 1) === mm ? ' selected' : '') + '>' + n + '</option>';
+      }).join('') + '</select>' +
+      '<select data-input="src-year" style="flex:1">' +
+      years.map(function (y) { return '<option value="' + y + '"' + (y === my ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
+      '</select></div></div>' +
       '<div class="card">' + rows + '</div>' +
+      '<button class="btn primary block" data-action="save-sheet" type="button" style="margin-top:12px">احفظ ' + C.monthName(mm) + ' ' + my + '</button>' +
       '<div class="notice" style="margin-top:12px">المصادر الستة الأساسية أسماؤها ثابتة زي ما اتفقنا. أي مصدر تضيفه إنت تقدر تغيّر اسمه ولونه أو تمسحه.</div>' +
       '</section>' +
       '<section class="section fade-up d1">' +
