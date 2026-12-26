@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.1';
+  var APP_VERSION = '1.7.2';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -496,6 +496,26 @@
       .then(function () { return loadExpenseItems(); })
       .then(function () { U.toast('بقى بند أساسي في القايمة', 'good'); })
       .catch(function (err) { U.toast(DB.describe(err), 'bad'); loadExpenseItems(); });
+  }
+
+  /* A fixed line can be cancelled: it leaves the fixed list, and مصاريف أخرى is
+     still there with its four free slots for whatever he wants to type instead. */
+  function removeFixedSlot(slot) {
+    var label = '';
+    (C.EXPENSE_FIXED || []).forEach(function (f) { if (f.slot === slot) label = f.label; });
+    U.openSheet('شيل البند',
+      '<div class="notice">«' + U.esc(label || 'البند') + '» هيخرج من قايمة الأساسيين. الأرقام اللي اتسجلت قبل كده هتفضل محفوظة في شهورها.<br><br>' +
+      'لو عايز تحط مكانه حاجة تانية، اكتبها في واحدة من خانات «مصاريف أخرى» ودوس «أساسي».</div>' +
+      '<button class="btn danger block" data-action="confirm-remove-fixed" data-slot="' + U.esc(slot) + '" type="button">أيوه، شيله</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">رجوع</button>');
+  }
+
+  function doRemoveFixedSlot(slot) {
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveExpenseItem(S.user && S.user.id, 1900, 1, 'hide:' + slot, '', 0, false)
+      .then(function () { return loadExpenseItems(); })
+      .then(function () { U.closeSheet(); U.toast('اتشال من الأساسيين', 'good'); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
   function pinExpenseSlot(slot) {
@@ -1268,6 +1288,8 @@
       case 'expenses-retry': loadExpenseItems(true); break;
       case 'exp-pin': pinExpenseSlot(d.slot); break;
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
+      case 'exp-remove': removeFixedSlot(d.slot); break;
+      case 'confirm-remove-fixed': doRemoveFixedSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;
       case 'import-review': reviewImport(); break;

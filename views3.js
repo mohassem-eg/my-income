@@ -601,7 +601,7 @@
     var year = S.expYear || new Date().getFullYear();
     var month = S.expMonth || new Date().getMonth() + 1;
     var board = C.expenseBoard(st.items, year, month);
-    var years = C.yearsWithData(S.entries);
+    var years = C.yearsWithData(S.entries).filter(function (y) { return y >= 2000; });
     if (years.indexOf(year) === -1) years.push(year);
     years.sort(function (a, b) { return b - a; });
 
@@ -631,6 +631,9 @@
           : (canPin && !l.pinned
             ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
             : '')) +
+        (l.fixed
+          ? '<button class="ex-del" data-action="exp-remove" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل البند من الأساسيين">−</button>'
+          : '') +
         '</div>';
     };
 

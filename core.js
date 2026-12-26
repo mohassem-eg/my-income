@@ -914,9 +914,9 @@
     { slot: 'water', label: 'المية' },
     { slot: 'gas', label: 'الغاز' },
     { slot: 'car_service', label: 'صيانة للعربية' },
-    { slot: 'marwan', label: 'تدريبات لمروان' },
-    { slot: 'noura', label: 'تدريبات لنورا' },
-    { slot: 'kids', label: 'تدريبات للأبناء' }
+    { slot: 'marwan', label: 'تدريبات الابن الأول' },
+    { slot: 'noura', label: 'تدريبات الابن الثاني' },
+    { slot: 'kids', label: 'تدريبات الابن الثالث' }
   ];
   var FREE_SLOTS = ['slot1', 'slot2', 'slot3', 'slot4'];
 
@@ -952,7 +952,14 @@
         if (r.label && !customLabels[slot]) customLabels[slot] = r.label;
       });
 
-    var defs = EXPENSE_FIXED.map(function (f) { return { slot: f.slot, label: f.label, custom: false }; })
+    /* a fixed line he cancelled leaves the list; the marker lives on the server as
+       a row in a year the app never shows, so it survives a reinstall */
+    var hidden = {};
+    all.forEach(function (r) {
+      if (+r.year === 1900 && String(r.slot).indexOf('hide:') === 0) hidden[String(r.slot).slice(5)] = true;
+    });
+    var defs = EXPENSE_FIXED.filter(function (f) { return !hidden[f.slot]; })
+      .map(function (f) { return { slot: f.slot, label: f.label, custom: false }; })
       .concat(customSlots.map(function (s) { return { slot: s, label: customLabels[s] || '', custom: true }; }));
 
     var lines = defs.map(function (f) {
