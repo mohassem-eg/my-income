@@ -546,7 +546,8 @@
 
     var line = function (l) {
       var carried = l.carried ? ' carried' : '';
-      return '<div class="ex-row' + (l.pinned ? ' pinned' : '') + '">' +
+      var canPin = l.editableLabel || l.fixed;
+      return '<div class="ex-row' + (l.pinned ? ' pinned' : '') + (carried ? ' is-carried' : '') + '">' +
         (l.editableLabel
           ? '<input class="ex-name" data-slot="' + esc(l.slot) + '" type="text" placeholder="اسم المصروف" value="' + esc(l.label) + '">'
           : '<span class="ex-name fixed">' + esc(l.label) +
@@ -555,8 +556,10 @@
         '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
         (l.amount === null || l.amount === undefined || !l.amount ? '' : String(l.amount)) + '">' +
         (l.editableLabel
-          ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
-          : '') +
+          ? '<button class="ex-pin" data-action="exp-promote" data-slot="' + esc(l.slot) + '" type="button" aria-label="نقله للأساسيين">أساسي</button>'
+          : (canPin && !l.pinned
+            ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
+            : '')) +
         '</div>';
     };
 
@@ -588,7 +591,7 @@
       '</div>' +
 
       '<div class="card" style="margin-top:12px">' +
-      '<div class="section-title"><span>مصاريف أخرى</span><span class="small muted">ثبّت أي بند يبقى ثابت</span></div>' +
+      '<div class="section-title"><span>مصاريف أخرى</span><span class="small muted">أساسي = ينقله لقايمة الأساسيين</span></div>' +
       free.map(line).join('') +
       '</div>' +
 
@@ -612,7 +615,8 @@
         '</div></section>';
     }
     var year = S.zakatYear || (z.years[0] || new Date().getFullYear());
-    var sum = C.zakatSummary(z.years, z.payments, year);
+    var sum = C.zakatSummary(z.years, z.payments, year,
+      z.entriesReady === false ? null : (z.entries || []));
     var hasPrev = sum.carryIn > 0;
     var money = function (v) { return fmt(v) + ' ج.م'; };
 
@@ -652,11 +656,18 @@
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>الدفعات شهر بشهر</span></div>' +
       sum.months.map(function (m) {
-        return '<div class="zk-row">' +
-          '<span class="zk-m">' + C.monthName(m.month) + '</span>' +
-          '<input class="zk-payee" data-month="' + m.month + '" type="text" placeholder="لمين دفعت" value="' + esc(m.payee) + '">' +
-          '<input class="zk-amt" data-month="' + m.month + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
-          (m.amount ? String(m.amount) : '') + '">' +
+        return '<div class="zk-month">' +
+          '<div class="zk-mhead"><span class="zk-m">' + C.monthName(m.month) + '</span>' +
+          '<span class="zk-msub" data-sub="' + m.month + '">' + (m.subtotal ? money(m.subtotal) : '—') + '</span></div>' +
+          (m.lines || []).map(function (l) {
+            return '<div class="zk-row">' +
+              '<input class="zk-payee" data-id="' + esc(l.id) + '" type="text" placeholder="لمين دفعت" value="' + esc(l.payee) + '">' +
+              '<input class="zk-amt" data-id="' + esc(l.id) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
+              (l.amount ? String(l.amount) : '') + '">' +
+              '<button class="zk-del" data-action="zk-del" data-id="' + esc(l.id) + '" type="button" aria-label="امسح الدفعة">✕</button>' +
+              '</div>';
+          }).join('') +
+          '<button class="btn ghost small block zk-addbtn" data-action="zk-add" data-month="' + m.month + '" type="button">+ ضيف دفعة</button>' +
           '</div>';
       }).join('') +
       '</div></section>';

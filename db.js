@@ -100,14 +100,22 @@
   function loadZakat() {
     return Promise.all([
       client.from('zakat_years').select('*'),
-      client.from('zakat_payments').select('*')
+      client.from('zakat_payments').select('*'),
+      client.from('zakat_entries').select('*')
     ]).then(function (r) {
-      var bad = r.filter(function (x) { return x.error; })[0];
+      var bad = r.slice(0, 2).filter(function (x) { return x.error; })[0];
       if (bad) {
-        if (missingTable(bad.error)) return { ready: false, years: [], payments: [] };
+        if (missingTable(bad.error)) return { ready: false, years: [], payments: [], entries: [], entriesReady: false };
         throw bad.error;
       }
-      return { ready: true, years: r[0].data || [], payments: r[1].data || [] };
+      var e = r[2];
+      var entriesReady = true;
+      if (e.error) {
+        if (!missingTable(e.error)) throw e.error;
+        entriesReady = false;
+      }
+      return { ready: true, years: r[0].data || [], payments: r[1].data || [],
+        entries: e.error ? [] : (e.data || []), entriesReady: entriesReady };
     });
   }
 
@@ -137,6 +145,36 @@
   function updateExpenseItem(userId, year, month, slot, patch) {
     return client.from('expense_items').update(clean(patch))
       .eq('user_id', userId).eq('year', year).eq('month', month).eq('slot', slot)
+      .then(function (r) { if (r.error) throw r.error; return true; });
+  }
+
+  /* zakat_entries: any number of payment lines per month, primary key (user_id, id).
+     Same as the expense writes: write, then let the caller re-read. */
+  function newId() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+      var r = Math.random() * 16 | 0, v = ch === 'x' ? r : ((r & 0x3) | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  function saveZakatEntry(userId, id, year, month, payee, amount) {
+    var row = { user_id: userId, id: id || newId(), year: year, month: month,
+      payee: payee || '', amount: amount || 0 };
+    return client.from('zakat_entries')
+      .upsert(row, { onConflict: 'user_id,id' })
+      .then(function (r) { if (r.error) throw r.error; return row; });
+  }
+
+  function updateZakatEntry(userId, id, patch) {
+    return client.from('zakat_entries').update(clean(patch))
+      .eq('user_id', userId).eq('id', id)
+      .then(function (r) { if (r.error) throw r.error; return true; });
+  }
+
+  function deleteZakatEntry(userId, id) {
+    return client.from('zakat_entries').delete()
+      .eq('user_id', userId).eq('id', id)
       .then(function (r) { if (r.error) throw r.error; return true; });
   }
 
@@ -298,6 +336,10 @@
     saveExpenseItem: saveExpenseItem,
     updateExpenseItem: updateExpenseItem,
     saveZakatYear: saveZakatYear,
+    saveZakatEntry: saveZakatEntry,
+    updateZakatEntry: updateZakatEntry,
+    deleteZakatEntry: deleteZakatEntry,
+    newId: newId,
     saveZakatPayment: saveZakatPayment,
     addEntry: addEntry,
     updateEntry: updateEntry,

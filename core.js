@@ -769,18 +769,45 @@
      due = base x rate / 100 for the year. Whatever is left unpaid at the end of a
      year rolls into the next one, in year order, and is derived - never stored - so
      a remainder can never be counted twice. */
-  function zakatSummary(yearRows, paymentRows, year) {
-    var ys = {}, ps = {}, keys = [];
+  /* Payments are lines now: a month can hold several, to different people.
+     When entryRows is given it is the source of truth; otherwise the old
+     one-row-per-month payments are read as single lines. */
+  function zakatSummary(yearRows, paymentRows, year, entryRows) {
+    var ys = {}, ps = {}, lines = {}, keys = [];
     (yearRows || []).forEach(function (r) {
       ys[+r.year] = { base: num(r.base), rate: num(r.rate) };
       keys.push(+r.year);
     });
-    (paymentRows || []).forEach(function (r) {
-      var y = +r.year;
-      ps[y] = ps[y] || {};
-      ps[y][+r.month] = { payee: r.payee || '', amount: num(r.amount) };
-      keys.push(y);
-    });
+    var push = function (y, m, line) {
+      var k = y + ':' + m;
+      lines[k] = lines[k] || [];
+      lines[k].push(line);
+    };
+    if (entryRows) {
+      entryRows.forEach(function (r) {
+        var y = +r.year, m = +r.month;
+        if (!y || !m) return;
+        push(y, m, { id: r.id, payee: r.payee || '', amount: num(r.amount) });
+        keys.push(y);
+      });
+    } else {
+      (paymentRows || []).forEach(function (r) {
+        var y = +r.year;
+        push(y, +r.month, { id: 'zp-' + y + '-' + (+r.month), payee: r.payee || '', amount: num(r.amount) });
+        keys.push(y);
+      });
+    }
+    var monthLines = function (y, m) { return (lines[y + ':' + m] || []); };
+    var monthPaid = function (y, m) {
+      return monthLines(y, m).reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+    };
+    var yearPaid = function (y) {
+      var t = 0;
+      Object.keys(lines).forEach(function (k) {
+        if (+k.split(':')[0] === y) t += lines[k].reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+      });
+      return t;
+    };
     var target = +year;
     var earliest = keys.length ? Math.min.apply(null, keys) : target;
     if (earliest > target) earliest = target;
@@ -788,9 +815,7 @@
     var carry = 0, carryFrom = null;
     for (var y = earliest; y < target; y++) {
       var dueY = ys[y] ? round2(ys[y].base * ys[y].rate / 100) : 0;
-      var paidY = 0, mm = ps[y] || {};
-      for (var k in mm) paidY += mm[k].amount;
-      var left = round2(dueY + carry - paidY);
+      var left = round2(dueY + carry - yearPaid(y));
       carry = left > 0 ? left : 0;
       carryFrom = carry > 0 ? y : null;
     }
@@ -799,9 +824,15 @@
     var due = round2(cur.base * cur.rate / 100);
     var months = [], paid = 0;
     for (var m = 1; m <= 12; m++) {
-      var p = (ps[target] || {})[m] || { payee: '', amount: 0 };
-      paid += p.amount;
-      months.push({ month: m, payee: p.payee, amount: round2(p.amount) });
+      var ls = monthLines(target, m).map(function (l) {
+        return { id: l.id, payee: l.payee, amount: round2(l.amount || 0) };
+      });
+      var sub = round2(monthPaid(target, m));
+      paid += sub;
+      months.push({
+        month: m, lines: ls, subtotal: sub,
+        payee: ls.length ? ls[0].payee : '', amount: sub
+      });
     }
     var total = round2(due + carry);
     var remaining = round2(total - paid);
@@ -814,10 +845,11 @@
     };
   }
 
-  function zakatYears(yearRows, paymentRows) {
+  function zakatYears(yearRows, paymentRows, entryRows) {
     var set = {};
     (yearRows || []).forEach(function (r) { set[+r.year] = true; });
     (paymentRows || []).forEach(function (r) { set[+r.year] = true; });
+    (entryRows || []).forEach(function (r) { set[+r.year] = true; });
     return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
   }
 
@@ -847,24 +879,36 @@
     mine.forEach(function (r) { bySlot[r.slot] = r; });
 
     /* the latest pinned row for a custom slot is the one that repeats */
+    /* only pins from this month or earlier can repeat into this month */
     var pinnedLatest = {};
-    all.filter(function (r) { return r.pinned; })
+    all.filter(function (r) {
+      return r.pinned && (+r.year < +year || (+r.year === +year && +r.month <= +month));
+    })
       .slice()
       .sort(function (a, b) { return (+a.year - +b.year) || (+a.month - +b.month); })
       .forEach(function (r) { pinnedLatest[r.slot] = r; });
 
-    var lines = EXPENSE_FIXED.map(function (f) {
-      var r = bySlot[f.slot];
-      return { key: 'f:' + f.slot, slot: f.slot, label: f.label, fixed: true, editableLabel: false,
-        pinned: false, amount: r ? num(r.amount) : null, rowId: r ? r.id : null, carried: false };
-    });
+    /* Items he moved up from مصاريف أخرى are fixed lines now. Their slot key is
+       what marks them (x…, or c… from the older pin), so they keep their place
+       in the list and take their label from the first row that carried one. */
+    var customSlots = [], customLabels = {};
+    all.slice().sort(function (a, b) { return (+a.year - +b.year) || (+a.month - +b.month); })
+      .forEach(function (r) {
+        var slot = String(r.slot || '');
+        if (!/^[xc]/.test(slot)) return;
+        if (customSlots.indexOf(slot) === -1) customSlots.push(slot);
+        if (r.label && !customLabels[slot]) customLabels[slot] = r.label;
+      });
 
-    Object.keys(pinnedLatest).forEach(function (slot) {
-      if (isFixedSlot(slot) || FREE_SLOTS.indexOf(slot) !== -1) return;
-      var p = pinnedLatest[slot];
-      var r = bySlot[slot];
-      lines.push({ key: 'p:' + slot, slot: slot, label: p.label || '', fixed: false, editableLabel: false,
-        pinned: true, amount: r ? num(r.amount) : num(p.amount), rowId: r ? r.id : null, carried: !r });
+    var defs = EXPENSE_FIXED.map(function (f) { return { slot: f.slot, label: f.label, custom: false }; })
+      .concat(customSlots.map(function (s) { return { slot: s, label: customLabels[s] || '', custom: true }; }));
+
+    var lines = defs.map(function (f) {
+      var r = bySlot[f.slot];
+      var p = pinnedLatest[f.slot];
+      return { key: 'f:' + f.slot, slot: f.slot, label: f.label, fixed: true, editableLabel: false,
+        custom: !!f.custom, pinned: !!p, amount: r ? num(r.amount) : (p ? num(p.amount) : null),
+        rowId: r ? r.id : null, carried: !r && !!p };
     });
 
     FREE_SLOTS.forEach(function (slot) {
@@ -934,6 +978,7 @@
     EXPENSE_FIXED: EXPENSE_FIXED,
     FREE_SLOTS: FREE_SLOTS,
     expenseBoard: expenseBoard,
+    isFixedSlot: isFixedSlot,
     zakatYears: zakatYears,
     DISPLAY_NAMES: DISPLAY_NAMES,
     matchEntries: matchEntries,

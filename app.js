@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.6.5';
+  var APP_VERSION = '1.6.6';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -310,10 +310,11 @@
   function loadZakat(force) {
     return DB.loadZakat().then(function (z) {
       S.zakat = z;
-      var years = C.zakatYears(z.years, z.payments);
+      var years = C.zakatYears(z.years, z.payments, z.entries);
       if (!S.zakatYear) S.zakatYear = years[0] || new Date().getFullYear();
       if (force) U.toast(z.ready ? 'الزكاة جاهزة' : 'الجدولين لسه مش موجودين', z.ready ? 'good' : 'bad');
       render();
+      migrateZakatPayments();
     }).catch(function (err) {
       S.zakat = { ready: false, years: [], payments: [], error: DB.describe(err) };
       if (force) U.toast(DB.describe(err), 'bad');
@@ -335,35 +336,76 @@
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
-  function zakatSavePayment(month) {
-    var amtEl = document.querySelector('.zk-amt[data-month="' + month + '"]');
-    var payEl = document.querySelector('.zk-payee[data-month="' + month + '"]');
-    if (!amtEl) return;
-    var amount = C.parseAmount(amtEl.value) || 0;
+  function zakatEntries() { return (S.zakat && S.zakat.entries) || []; }
+
+  function zakatSaveEntry(id) {
+    var payEl = document.querySelector('.zk-payee[data-id="' + id + '"]');
+    var amtEl = document.querySelector('.zk-amt[data-id="' + id + '"]');
+    if (!amtEl && !payEl) return;
     var payee = payEl ? payEl.value.trim() : '';
+    var amount = amtEl ? (C.parseAmount(amtEl.value) || 0) : 0;
+    var row = zakatEntries().filter(function (r) { return String(r.id) === String(id); })[0];
+    var month = row ? +row.month : 1;
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.updateZakatEntry(S.user && S.user.id, id, { payee: payee, amount: amount })
+      .then(function () {
+        if (row) { row.payee = payee; row.amount = amount; }
+        zakatRefreshTotals();
+      })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function zakatAddEntry(month) {
     var year = S.zakatYear || new Date().getFullYear();
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
-    DB.saveZakatPayment(S.user && S.user.id, year, month, payee, amount).then(function () {
-      S.zakat = S.zakat || { ready: true, years: [], payments: [] };
-      S.zakat.payments = (S.zakat.payments || []).filter(function (r) {
-        return !(+r.year === +year && +r.month === +month);
-      }).concat([{ year: year, month: month, payee: payee, amount: amount }]);
-      U.toast('اتحفظ', 'good');
-      zakatRefreshTotals();
+    DB.saveZakatEntry(S.user && S.user.id, null, year, month, '', 0).then(function (row) {
+      S.zakat = S.zakat || { ready: true, years: [], payments: [], entries: [] };
+      S.zakat.entries = (S.zakat.entries || []).concat([row]);
+      render();
+      var el = document.querySelector('.zk-payee[data-id="' + row.id + '"]');
+      if (el && el.focus) el.focus();
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function zakatDeleteEntry(id) {
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.deleteZakatEntry(S.user && S.user.id, id).then(function () {
+      S.zakat.entries = zakatEntries().filter(function (r) { return String(r.id) !== String(id); });
+      render();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  /* He may have typed payments into the old one-row-per-month boxes before the
+     lines existed. Copy those rows into zakat_entries once, so nothing he
+     entered disappears; the old rows stay where they are. */
+  function migrateZakatPayments() {
+    var z = S.zakat || {};
+    if (!z.entriesReady || (z.entries || []).length) return;
+    if (!(z.payments || []).length) return;
+    if (localStorage.getItem('mi.zakat.migrated.v1')) return;
+    var rows = z.payments.filter(function (r) { return (C.parseAmount(r.amount) || 0) > 0 || (r.payee || '').trim(); });
+    if (!rows.length) { localStorage.setItem('mi.zakat.migrated.v1', '1'); return; }
+    Promise.all(rows.map(function (r) {
+      return DB.saveZakatEntry(S.user && S.user.id, null, +r.year, +r.month, r.payee || '', C.parseAmount(r.amount) || 0);
+    })).then(function () {
+      localStorage.setItem('mi.zakat.migrated.v1', '1');
+      loadZakat();
+    }).catch(function () {});
   }
 
   function zakatRefreshTotals() {
     if (!S.zakat) return;
     var base = C.parseAmount((document.getElementById('zkBase') || {}).value) || 0;
     var rate = C.parseAmount((document.getElementById('zkRate') || {}).value) || 0;
-    var pays = (S.zakat.payments || []).filter(function (r) { return +r.year === +S.zakatYear; });
-    document.querySelectorAll('.zk-amt').forEach(function (el) {
-      var m = +el.getAttribute('data-month');
-      var v = C.parseAmount(el.value) || 0;
-      pays = pays.filter(function (r) { return +r.month !== m; }).concat([{ year: S.zakatYear, month: m, amount: v }]);
+    var entries = zakatEntries().filter(function (r) { return +r.year === +S.zakatYear; });
+    var sum = C.zakatSummary(S.zakat.years || [], S.zakat.payments || [], S.zakatYear,
+      S.zakat.entriesReady === false ? null : entries);
+    document.querySelectorAll('.zk-msub').forEach(function (el) {
+      var m = +el.getAttribute('data-sub');
+      var sub = sum.months.filter(function (x) { return x.month === m; })[0];
+      var v = sub ? sub.subtotal : 0;
+      el.textContent = v ? (U.fmt(v) + ' ج.م') : '—';
     });
-    var sum = C.zakatSummary(S.zakat.years || [], pays.concat(S.zakat.payments || []), S.zakatYear);
     var due = Math.round((base * rate / 100) * 100) / 100;
     var total = Math.round((due + sum.carryIn) * 100) / 100;
     var left = Math.round((total - sum.paid) * 100) / 100;
@@ -408,10 +450,15 @@
     };
   }
 
+  function slotIsPinned(slot) {
+    return (S.expItems.items || []).some(function (r) { return r.slot === slot && r.pinned; });
+  }
+
   function saveExpenseSlot(slot, extra) {
     var v = expValues(slot);
     var cur = expItemFor(slot);
-    var pinned = extra && extra.pinned !== undefined ? extra.pinned : !!(cur && cur.pinned);
+    var pinned = extra && extra.pinned !== undefined ? extra.pinned
+      : (C.isFixedSlot(slot) ? slotIsPinned(slot) : !!(cur && cur.pinned));
     var label = extra && extra.label !== undefined ? extra.label : v.label;
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return Promise.resolve(); }
     return DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, label, v.amount, pinned)
@@ -421,7 +468,37 @@
       }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
+  /* A fixed line pins the same way a free slot does: the pinned amount repeats
+     into the following months until he changes it, and an unpinned one leaves
+     the next month empty. */
+  function pinFixedSlot(slot) {
+    var v = expValues(slot);
+    if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, '', v.amount, true)
+      .then(function () { return loadExpenseItems(); })
+      .then(function () { U.toast('اتثبت — هيتكرر في الشهور الجاية', 'good'); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  /* A free slot is not pinned: it is moved up into the fixed list, at the end,
+     and from then on it is one of the fixed lines. The slot itself is freed. */
+  function promoteExpenseSlot(slot) {
+    var v = expValues(slot);
+    if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
+    if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    var key = 'x' + Date.now().toString(36);
+    var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
+    DB.saveExpenseItem(uid, y, m, key, v.label, v.amount, true)
+      .then(function () { return DB.updateExpenseItem(uid, y, m, slot, { label: '', amount: 0 }); })
+      .then(function () { return loadExpenseItems(); })
+      .then(function () { U.toast('بقى بند أساسي في القايمة', 'good'); })
+      .catch(function (err) { U.toast(DB.describe(err), 'bad'); loadExpenseItems(); });
+  }
+
   function pinExpenseSlot(slot) {
+    if (C.isFixedSlot(slot)) { pinFixedSlot(slot); return; }
     var v = expValues(slot);
     if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
@@ -441,9 +518,22 @@
   function unpinExpenseSlot(slot) {
     var rows = (S.expItems.items || []).filter(function (r) { return r.slot === slot; });
     if (!rows.length) return;
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
+    var here = expItemFor(slot);
+    var shown = expValues(slot).amount;
     Promise.all(rows.map(function (r) {
-      return DB.updateExpenseItem(S.user && S.user.id, +r.year, +r.month, slot, { pinned: false });
-    })).then(function () { return loadExpenseItems(); })
+      return DB.updateExpenseItem(uid, +r.year, +r.month, slot, { pinned: false });
+    }))
+      /* a fixed line whose amount came from the pin keeps that amount for this
+         month only, so unpinning does not wipe the month he is looking at */
+      .then(function () {
+        if (C.isFixedSlot(slot) && !here && shown) {
+          return DB.saveExpenseItem(uid, y, m, slot, '', shown, false);
+        }
+        return null;
+      })
+      .then(function () { return loadExpenseItems(); })
       .then(function () { U.toast('اتشال التثبيت', 'good'); })
       .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
@@ -1142,8 +1232,11 @@
       case 'toggle-pin': togglePin(d.source); break;
       case 'zakat-year': S.zakatYear = (S.zakatYear || new Date().getFullYear()) + (+d.dir); render(); break;
       case 'zakat-retry': loadZakat(true); break;
+      case 'zk-add': zakatAddEntry(+d.month); break;
+      case 'zk-del': zakatDeleteEntry(d.id); break;
       case 'expenses-retry': loadExpenseItems(true); break;
       case 'exp-pin': pinExpenseSlot(d.slot); break;
+      case 'exp-promote': promoteExpenseSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;
       case 'import-review': reviewImport(); break;
@@ -1191,8 +1284,8 @@
     if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.classList && el.classList.contains('ex-name')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }
-    if (el.classList && el.classList.contains('zk-amt')) { zakatSavePayment(+el.getAttribute('data-month')); return; }
-    if (el.classList && el.classList.contains('zk-payee')) { zakatSavePayment(+el.getAttribute('data-month')); return; }
+    if (el.classList && el.classList.contains('zk-amt')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
+    if (el.classList && el.classList.contains('zk-payee')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
     if (el.id === 'importFile') {
       var f = el.files && el.files[0];
       if (!f) return;

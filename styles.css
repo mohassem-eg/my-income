@@ -515,6 +515,14 @@ input.ml-amt{
 .zk-amt{flex:0 0 96px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;
   padding:9px 8px;font:inherit;font-size:15px;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
 .zk-payee::placeholder,.zk-amt::placeholder{color:#6C7480;font-weight:600}
+.zk-month{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.zk-month:first-of-type{border-top:0;padding-top:0;margin-top:6px}
+.zk-mhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.zk-msub{font-size:12.5px;font-weight:800;color:var(--accent)}
+.zk-del{flex:0 0 34px;height:34px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);
+  color:#C8CFD8;font-size:13px;font-weight:800;cursor:pointer}
+.zk-addbtn{margin-top:8px;font-size:12.5px;padding:8px 10px}
+.ex-row.is-carried .ex-amt{color:var(--ink-2)}
 .ex-row{display:flex;align-items:center;gap:8px;margin-top:10px}
 .ex-row.pinned .ex-name.fixed{color:#FFC94A}
 .ex-name{flex:1;min-width:0;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;
