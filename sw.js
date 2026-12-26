@@ -1,8 +1,8 @@
 /* My Income — service worker.
    Caches the app shell so it opens without a network. It never caches API responses:
    the numbers always come from the server, so an old total is never shown as current. */
-var VERSION = 'my-income-1.5.0';
-var BUILD = '1.5.0';
+var VERSION = 'my-income-1.6.0';
+var BUILD = '1.6.0';
 var SHELL = [
   './',
   './index.html',
@@ -49,6 +49,8 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   /* Supabase and fonts stay live */
+  /* the build check must always reach the network, never the cache */
+  if (url.pathname.slice(-12) === '/version.json') return;
 
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(function (res) {
