@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.3';
+  var APP_VERSION = '1.7.4';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -603,6 +603,48 @@
     DB.updateSource(id, { pinned: true })
       .then(function () { U.toast('اتثبت — الأرقام دي هتنزل في كل شهر جديد', 'good'); })
       .catch(function () { U.toast('اتثبت على الجهاز ده', 'good'); });
+  }
+
+  /* A single amount line can be pinned from the sources screen. Same store as
+     the month sheet's pin, so it is the same pin either way. */
+  function pinLine(sourceId, label) {
+    var id = String(sourceId);
+    var key = C.pinKey(label === '' ? null : label);
+    S.pins = S.pins || {};
+    var tpl = S.pins[id] || {};
+    var on = Object.prototype.hasOwnProperty.call(tpl, key);
+    if (on) {
+      delete tpl[key];
+      if (Object.keys(tpl).length) S.pins[id] = tpl;
+      else { delete S.pins[id]; setPinned(id, false); DB.updateSource(id, { pinned: false }).catch(function () {}); }
+      savePins();
+      render();
+      U.toast('اتشال التثبيت', 'good');
+      return;
+    }
+    var block = sheetBlockFor(id);
+    if (!block) return;
+    var line = block.lines.filter(function (l) { return C.pinKey(l.label) === key; })[0];
+    if (!line) return;
+    /* what he typed on the screen wins over what is stored, so he can type a new
+       figure and pin it in one go */
+    var typed = 0, typedAny = false;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-box]'), function (el) {
+      var bid = el.getAttribute('data-box') || '';
+      if (bid.indexOf(line.key + '#') !== 0) return;
+      if (String(el.value).trim() === '') return;
+      typed += C.parseAmount(el.value) || 0;
+      typedAny = true;
+    });
+    var amount = typedAny ? C.round2(typed) : line.amount;
+    if (amount === null || amount === undefined) { U.toast('اكتب مبلغ الأول، وبعدها ثبّته', 'bad'); return; }
+    tpl[key] = amount;
+    S.pins[id] = tpl;
+    savePins();
+    setPinned(id, true);
+    render();
+    DB.updateSource(id, { pinned: true }).catch(function () {});
+    U.toast('اتثبت — هينزل لوحده في الشهور الجاية', 'good');
   }
 
   function capturePin(sourceId) {
@@ -1295,6 +1337,7 @@
         break;
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
+      case 'pin-line': pinLine(d.source, d.label); break;
       case 'confirm-remove-fixed': doRemoveFixedSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;

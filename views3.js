@@ -272,11 +272,29 @@
         '<div class="card" style="margin-top:12px">' + sourceBars(S, st) + '</div>';
     }
 
+    /* the same breakdown for the month he is in: each source and its share */
+    var ms = C.monthSummary(S.entries, S.sources, S.expenses, S.monthView.year, S.monthView.month);
+    var mRows = (S.sources || []).map(function (s) {
+      return { s: s, total: (ms.bySource && ms.bySource[String(s.id)]) || 0 };
+    }).filter(function (r) { return r.total > 0; }).sort(function (a, b) { return b.total - a.total; });
+    var monthCard = '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>حسب المصدر في ' + C.monthName(S.monthView.month) + ' ' + S.monthView.year + '</span>' +
+      '<span class="tiny muted">' + (ms.total ? fmt(ms.total) : '—') + ' ج.م</span></div>' +
+      (mRows.length ? mRows.map(function (r) {
+        return '<div class="src-row">' +
+          '<span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
+          '<div style="flex:1;min-width:0"><div class="row between">' +
+          '<span class="nm">' + esc(C.displayName(r.s.name)) + '</span>' +
+          '<span class="tiny muted">' + (ms.total ? Math.round((r.total / ms.total) * 100) : 0) + '%</span></div></div>' +
+          '<span class="val">' + fmt(r.total) + '</span></div>';
+      }).join('') : '<div class="empty"><p>مفيش دخل مسجّل في الشهر ده.</p></div>') +
+      '</div>';
+
     return '<section class="section">' +
       '<div class="rep-head"><span class="rh-ico">' + barsIcon() + '</span>' +
       '<h1>التقارير والتحليلات</h1>' +
       '<span class="chip ghost">' + S.year + '</span></div>' +
-      tabs + body + '</section>';
+      tabs + body + monthCard + '</section>';
   }
 
   function sourceBars(S, st) {
@@ -407,9 +425,13 @@
     /* a line with nothing saved yet still shows one box to type into, and the
        boxes he adds continue from there (never reusing an id) */
     var blanks = (extra || 0) + (boxes.length ? 0 : 1);
+    var carriedAmount = (line.carried && line.amount !== null && line.amount !== undefined)
+      ? String(line.amount) : null;
     for (var j = 0; j < blanks; j++) {
       var bid = line.key + '#n' + j;
-      boxes.push({ id: bid, value: Object.prototype.hasOwnProperty.call(vals, bid) ? vals[bid] : '' });
+      var bv = Object.prototype.hasOwnProperty.call(vals, bid) ? vals[bid]
+        : (j === 0 && carriedAmount !== null ? carriedAmount : '');
+      boxes.push({ id: bid, value: bv });
     }
     var carried = !!line.carried;
     var many = boxes.length > 1;
@@ -529,6 +551,10 @@
         for (var j = 0; j < blanks; j++) {
           var bid = l.key + '#n' + j;
           var rv = (S.sheetBoxes || {})[bid];
+          if (rv === undefined && j === 0 && l.carried && l.amount !== null && l.amount !== undefined) {
+            sum += l.amount;
+            continue;
+          }
           sum += (rv === undefined || String(rv).trim() === '') ? 0 : (C.parseAmount(rv) || 0);
         }
         perLine[l.key] = C.round2(sum);
@@ -539,7 +565,15 @@
         node.textContent = t ? fmt(C.round2(t)) : '—';
         node.className = 'ml-sum' + (t ? '' : ' empty');
       }
+      var share = document.querySelector('[data-share-for="' + b.source.id + '"]');
+      if (share) {
+        var tot = b.lines.reduce(function (x, l) { return x + (perLine[l.key] || 0); }, 0);
+        share.textContent = (tot && plan.total)
+          ? Math.round((tot / plan.total) * 100) + '٪ من دخل ' + C.monthName(S.sheetMonth) : '';
+      }
     });
+    var grand = document.getElementById('srcGrand');
+    if (grand) grand.textContent = (plan.total ? fmt(plan.total) : '—') + ' ج.م';
     return plan;
   }
 

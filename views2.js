@@ -98,6 +98,8 @@
     var my = +S.sheetYear || S.monthView.year;
     var mm = +S.sheetMonth || S.monthView.month;
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, my, mm), V.pinTemplates(S, my, mm));
+    var monthIncome = sheet.subtotal || 0;
+    var pctOf = function (part, whole) { return whole ? Math.round((part / whole) * 100) : 0; };
     var blockFor = {};
     (sheet.blocks || []).forEach(function (b) { blockFor[String(b.source.id)] = b; });
     var values = S.sheetBoxes || {};
@@ -107,11 +109,20 @@
       var total = st.bySource[String(s.id)] || 0;
       var block = blockFor[String(s.id)];
       var monthTotal = block ? block.total : 0;
+      var pins = (S.pins && S.pins[String(s.id)]) || {};
       var entryBlock = block ? '<div class="ml-table src-entry">' +
-        block.lines.map(function (l) { return V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0); }).join('') +
-        '<div class="ml-total-row"><span>مجموع ' + C.monthName(mm) + '</span>' +
+        block.lines.map(function (l) {
+          var on = Object.prototype.hasOwnProperty.call(pins, C.pinKey(l.label));
+          return '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0) +
+            '<button class="line-pin' + (on ? ' on' : '') + '" data-action="pin-line" data-source="' + esc(s.id) +
+            '" data-label="' + esc(l.label === null ? '' : l.label) + '" type="button" aria-pressed="' + (on ? 'true' : 'false') +
+            '" aria-label="تثبيت المبلغ">' + (on ? 'مثبّت' : 'تثبيت') + '</button></div>';
+        }).join('') +
+        '<div class="ml-total-row"><span>مجموع ' + esc(C.displayName(s.name)) + '</span>' +
         '<b class="ml-sum' + (monthTotal ? '' : ' empty') + '" data-sum-for="' + esc(s.id) + '">' +
         (monthTotal ? fmt(monthTotal) : '—') + '</b></div>' +
+        '<div class="src-share" data-share-for="' + esc(s.id) + '">' +
+        (monthTotal && monthIncome ? pctOf(monthTotal, monthIncome) + '٪ من دخل ' + C.monthName(mm) : '') + '</div>' +
         '</div>' : '';
       return '<div class="src-card">' +
         '<div class="row between">' +
@@ -134,7 +145,7 @@
         '</div></div>' +
         entryBlock +
         (mine.length ? '<div style="margin-top:9px">' + mine.map(function (d) {
-          return '<span class="detail-chip">' + esc(d.name) +
+          return '<span class="detail-chip">' + esc(C.canonDetail(d.name)) +
             '<button type="button" data-action="del-detail" data-id="' + esc(d.id) + '" aria-label="حذف التفصيل">×</button></span>';
         }).join('') + '</div>' : '') +
         '</div>';
@@ -156,6 +167,9 @@
       years.map(function (y) { return '<option value="' + y + '"' + (y === my ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
       '</select></div></div>' +
       '<div class="card">' + rows + '</div>' +
+      '<div class="card grand-total" style="margin-top:12px">' +
+      '<div class="row between"><span>إجمالي ' + C.monthName(mm) + ' ' + my + '</span>' +
+      '<b id="srcGrand">' + (monthIncome ? fmt(monthIncome) : '—') + ' ج.م</b></div></div>' +
       '<button class="btn primary block" data-action="save-sheet" type="button" style="margin-top:12px">احفظ ' + C.monthName(mm) + ' ' + my + '</button>' +
       '<div class="notice" style="margin-top:12px">المصادر الستة الأساسية أسماؤها ثابتة زي ما اتفقنا. أي مصدر تضيفه إنت تقدر تغيّر اسمه ولونه أو تمسحه.</div>' +
       '</section>' +
