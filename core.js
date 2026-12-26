@@ -11,18 +11,47 @@
   /* The six sources the requirements document names. Order, names and colours are fixed.
      Nothing here carries an amount: every figure comes from what the user types. */
   var DEFAULT_SOURCES = [
-    { name: 'Side Clinic', color: '#FFC94A', details: [] },
-    { name: 'Operations', color: '#4EA8FF', details: ['Administration fees', 'Outside operations'] },
-    { name: 'Eman', color: '#FF7A9A', details: ['Clinic', 'Lab'] },
-    { name: 'Pharmacy', color: '#7BD88F', details: [] },
-    { name: 'Government Salary', color: '#B388FF', details: [] },
-    { name: 'Rent', color: '#FF9F45', details: ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)'] }
+    { name: 'Side Clinic', color: '#2DD4BF', details: [] },
+    { name: 'Operations', color: '#F5C13C', details: ['Administration fees', 'Outside operations'] },
+    { name: 'Eman', color: '#3B82F6', details: ['Clinic', 'Lab'] },
+    { name: 'Pharmacy', color: '#EC4899', details: [] },
+    { name: 'Government Salary', color: '#22C55E', details: [] },
+    { name: 'Rent', color: '#8B5CF6', details: ['Dar Misr', 'Shop / محل', '5th floor flat', '1st floor flat – Mahmoud', 'Underground store (share)'] }
   ];
 
   /* Colours for sources the user adds later. Fixed once assigned, so a source keeps
      the same colour across every month and year. */
-  var PALETTE = ['#FFC94A', '#4EA8FF', '#FF7A9A', '#7BD88F', '#B388FF', '#FF9F45',
-    '#5BD1D7', '#F4A3FF', '#9BE15D', '#FF6B6B', '#C0CA33', '#64B5F6'];
+  var PALETTE = ['#F5C13C', '#3B82F6', '#EC4899', '#22C55E', '#8B5CF6', '#2DD4BF',
+    '#F4A3FF', '#9BE15D', '#FF6B6B', '#C0CA33', '#64B5F6', '#FF9F45'];
+
+  /* The colours his mockup settled on. A source still carrying an older default colour
+     is shown in the mockup colour; a colour he picked himself is left alone.
+     One source, one colour: row, card icon, bar segment, donut slice, legend chip. */
+  var OLD_COLORS = {
+    'Side Clinic': ['#FFC94A'],
+    'Operations': ['#4EA8FF'],
+    'Eman': ['#FF7A9A'],
+    'Pharmacy': ['#7BD88F'],
+    'Government Salary': ['#B388FF'],
+    'Rent': ['#FF9F45']
+  };
+
+  function paintSources(list) {
+    return (list || []).map(function (s) {
+      var old = OLD_COLORS[s.name];
+      if (!old) return s;
+      var def = DEFAULT_SOURCES.filter(function (d) { return d.name === s.name; })[0];
+      if (!def) return s;
+      var cur = String(s.color || '').toUpperCase();
+      var want = String(def.color).toUpperCase();
+      if (cur === want) return s;
+      if (old.indexOf(cur) === -1) return s;
+      var copy = {};
+      for (var k in s) copy[k] = s[k];
+      copy.color = def.color;
+      return copy;
+    });
+  }
 
   var MARK_SYMBOLS = ['☀️', '🔥', '🌻', '⭐', '🌟', '💥', '❤️', '♦️', '🍊'];
 
@@ -650,6 +679,7 @@
     MONTHS_AR: MONTHS_AR,
     DEFAULT_SOURCES: DEFAULT_SOURCES,
     PALETTE: PALETTE,
+    paintSources: paintSources,
     MARK_SYMBOLS: MARK_SYMBOLS,
     pickColor: pickColor,
     parseAmount: parseAmount,

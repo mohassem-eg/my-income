@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.4.0';
   var CACHE_PREFIX = 'mi.cache.v1.';
 
   var view = document.getElementById('view');
@@ -55,7 +55,7 @@
   }
 
   function applyData(d) {
-    S.sources = C.sortSources(d.sources || []);
+    S.sources = C.paintSources(C.sortSources(d.sources || []));
     S.details = d.details || [];
     S.entries = d.entries || [];
     S.marks = d.marks || [];

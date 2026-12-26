@@ -231,7 +231,7 @@
 
   function chart(stack, S) {
     var W = 760, H = 330;
-    var padTop = 20, padBottom = 34, padLeft = 6, padRight = 62;
+    var padTop = 34, padBottom = 34, padLeft = 6, padRight = 62;
     var plotW = W - padLeft - padRight, plotH = H - padTop - padBottom;
     var max = niceMax(stack.max);
     var slot = plotW / 12;
@@ -262,6 +262,10 @@
           ' data-action="seg" data-month="' + row.month + '" data-source="' + esc(seg.sourceId) + '">' +
           '<title>' + esc(C.monthName(row.month) + ' — ' + seg.name + ': ' + fmt(seg.amount) + ' ج.م') + '</title></rect>';
       });
+      if (row.hasData && row.total > 0) {
+        g2 += '<text class="bar-total" x="' + (x + barW / 2) + '" y="' + (yCursor - 7) + '" text-anchor="middle">' +
+          esc(fmt(Math.round(row.total))) + '</text>';
+      }
       g2 += '</g>';
       /* the month's own tap target is drawn first so the segments stay on top */
       svg += '<rect class="bar-hit" x="' + (padLeft + idx * slot) + '" y="' + padTop + '" width="' + slot + '" height="' + plotH + '"' +

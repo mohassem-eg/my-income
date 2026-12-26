@@ -58,9 +58,18 @@
     var y = C.yearSummary(S.entries, S.expenses, S.year);
     var log = C.monthLog(S.entries, S.sources, S.marks, S.year).filter(function (m) { return m.total !== null; });
 
+    /* each month row carries the colour of its biggest source */
+    var tints = {};
+    C.stackData(S.entries, S.sources, S.year, []).rows.forEach(function (r) {
+      var best = null;
+      r.segments.forEach(function (sg) { if (!best || sg.amount > best.amount) best = sg; });
+      if (best) tints[r.month] = best.color;
+    });
+
     var rows = log.length ? log.map(function (m) {
       var syms = (m.symbols || []).join(' ');
-      return '<button type="button" class="mrow" data-action="open-month" data-month="' + m.month + '">' +
+      var tint = tints[m.month] ? tints[m.month] + '1f' : 'transparent';
+      return '<button type="button" class="mrow" style="--tint:' + tint + '" data-action="open-month" data-month="' + m.month + '">' +
         '<span class="mrow-ico">' + monthIcon() + '</span>' +
         '<span class="mrow-main"><b>' + C.monthName(m.month) + ' ' + S.year + '</b>' +
         (syms ? '<span class="mrow-sym">' + esc(syms) + '</span>' : '') + '</span>' +
@@ -70,22 +79,25 @@
     }).join('') : '<div class="empty" style="padding:18px"><p>لسه مفيش شهور مسجّلة في ' + S.year + '.</p></div>';
 
     return '<section class="section">' +
-      '<div class="yr-bar">' +
-      '<button class="icon-btn sm" data-action="step-year" data-dir="-1" type="button" aria-label="السنة السابقة"' +
+      '<div class="yr-pill">' +
+      '<button class="yp-btn" data-action="step-year" data-dir="-1" type="button" aria-label="السنة السابقة"' +
       (prevYear ? '' : ' disabled') + '>' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
-      '<span class="yr-lbl">' + S.year + '</span>' +
-      '<button class="icon-btn sm" data-action="step-year" data-dir="1" type="button" aria-label="السنة التالية"' +
+      '<span class="yr-lbl">' + calIcon() + '<b>' + S.year + '</b></span>' +
+      '<button class="yp-btn" data-action="step-year" data-dir="1" type="button" aria-label="السنة التالية"' +
       (nextYear ? '' : ' disabled') + '>' + chev('<path d="M15 6l-6 6 6 6"/>') + '</button>' +
       '</div>' +
 
-      '<div class="hero-yellow fade-up">' +
-      '<div class="hy-top"><span>إجمالي دخل ' + S.year + '</span><span class="hy-coin">🪙</span></div>' +
-      '<div class="hy-amt" data-countup="' + st.yearTotal + '">0</div>' +
-      '<div class="hy-cur">جنيه مصري</div>' +
-      '<div class="hy-stats">' +
-      '<div><span>متوسط الشهر</span><b>' + (st.average === null ? '—' : fmt(st.average)) + '</b></div>' +
-      '<div><span>أعلى شهر</span><b>' + (st.highest ? fmt(st.highest.total) : '—') + '</b></div>' +
-      '<div><span>أقل شهر</span><b>' + (st.lowest ? fmt(st.lowest.total) : '—') + '</b></div>' +
+      '<div class="hero-total fade-up">' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>' +
+      '<span>إجمالي دخل ' + S.year + '</span></div>' +
+      '<div class="ht-amt"><span data-countup="' + st.yearTotal + '">0</span> <span class="ht-cur">ج.م</span></div>' +
+      '<div class="ht-stats">' +
+      '<div class="ht-stat avg"><span class="hs-lbl"><span class="hs-ico">' + trendIcon('up') + '</span>متوسط الشهر</span>' +
+      '<b>' + (st.average === null ? '—' : fmt(st.average)) + '</b></div>' +
+      '<div class="ht-stat hi"><span class="hs-lbl"><span class="hs-ico">' + starIcon() + '</span>أعلى شهر</span>' +
+      '<b>' + (st.highest ? fmt(st.highest.total) : '—') + '</b></div>' +
+      '<div class="ht-stat lo"><span class="hs-lbl"><span class="hs-ico">' + trendIcon('down') + '</span>أقل شهر</span>' +
+      '<b>' + (st.lowest ? fmt(st.lowest.total) : '—') + '</b></div>' +
       '</div>' +
       '</div>' +
 
@@ -104,6 +116,47 @@
 
   function chev(inner) {
     return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  }
+
+  function calIcon() {
+    return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  }
+
+  function coinsIcon() {
+    return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<ellipse cx="9" cy="7" rx="5.5" ry="2.6"/><path d="M3.5 7v4c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6V7"/>' +
+      '<path d="M9 13.6v2.2c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6v-4"/>' +
+      '<ellipse cx="14.5" cy="11.6" rx="5.5" ry="2.6"/></svg>';
+  }
+
+  function trendIcon(dir) {
+    if (dir === 'up') {
+      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6 4 4 6-7"/><path d="M20 8h-5M20 8v5"/></svg>';
+    }
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l6 6 4-4 6 7"/><path d="M20 16h-5M20 16v-5"/></svg>';
+  }
+
+  function starIcon() {
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"/></svg>';
+  }
+
+  function barsIcon() {
+    return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>';
+  }
+
+  var SRC_ICON = {
+    'Side Clinic': '<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v4a4 4 0 0 0 4 4h1.2"/><circle cx="17.6" cy="19.4" r="2.4"/>',
+    'Operations': '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.6 20 19M8.2 16.4 20 5"/>',
+    'Eman': '<rect x="4.5" y="3" width="15" height="18" rx="2.2"/><path d="M9 7.5h2M13 7.5h2M9 11.5h2M13 11.5h2M9 15.5h2M13 15.5h2"/>',
+    'Pharmacy': '<rect x="2.6" y="8.4" width="18.8" height="7.2" rx="3.6" transform="rotate(-45 12 12)"/><path d="M8.6 8.6l6.8 6.8"/>',
+    'Government Salary': '<path d="M3 9.2 12 4l9 5.2"/><path d="M5.5 9.6v8M10 9.6v8M14 9.6v8M18.5 9.6v8"/><path d="M3 20h18"/>',
+    'Rent': '<path d="M3.4 11 12 4.2 20.6 11"/><path d="M6.2 10.2V20h11.6v-9.8"/><path d="M10.4 20v-5h3.2v5"/>'
+  };
+
+  function srcIcon(name) {
+    var d = SRC_ICON[name];
+    if (!d) return '<span class="sc2-letter">' + esc(String(name || '?').slice(0, 1)) + '</span>';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
   }
 
   function monthIcon() {
@@ -125,16 +178,17 @@
       if (!items.length) return '';
       var sum = C.round2(items.reduce(function (a, e) { return a + C.num(e.amount); }, 0));
       var sub = items.length > 1 || items.some(function (e) { return e.detail || e.place; });
+      var single = items.length === 1;
       return '<div class="src-card2">' +
         '<div class="sc2-head">' +
-        '<span class="sc2-ico" style="background:' + esc(src.color) + '22;border:1px solid ' + esc(src.color) + '55">' +
-        (ICONS[src.name] || '•') + '</span>' +
+        '<span class="sc2-ico" style="background:' + esc(src.color) + '26;border:1px solid ' + esc(src.color) + '66;color:' + esc(src.color) + '">' +
+        srcIcon(src.name) + '</span>' +
         '<span class="sc2-name">' + esc(src.name) + '</span>' +
         '<span class="sc2-amt">' + fmt(sum) + '</span>' +
         '</div>' +
         (sub ? '<div class="sc2-lines">' + items.map(function (e) {
           return '<div class="sc2-line"><span>' + esc([e.detail, e.place].filter(Boolean).join(' · ') || 'سجل') + '</span>' +
-            '<b>' + fmt(e.amount) + '</b></div>';
+            (single ? '' : '<b>' + fmt(e.amount) + '</b>') + '</div>';
         }).join('') + '</div>' : '') +
         '</div>';
     }).join('');
@@ -147,10 +201,9 @@
       '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
       '</div>' +
 
-      '<div class="hero-yellow fade-up" style="padding:16px 18px">' +
-      '<div class="hy-top"><span>إجمالي الدخل</span><span class="hy-coin">🪙</span></div>' +
-      '<div class="hy-amt" style="font-size:30px" data-countup="' + total + '">0</div>' +
-      '<div class="hy-cur">جنيه مصري</div>' +
+      '<div class="hero-total fade-up">' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span><span>إجمالي الدخل</span></div>' +
+      '<div class="ht-amt"><span data-countup="' + total + '">0</span> <span class="ht-cur">ج.م</span></div>' +
       '</div>' +
 
       '<div class="mdet-rows">' +
@@ -191,8 +244,10 @@
     var body = '';
     if (tab === 'monthly') {
       var stack = C.stackData(S.entries, S.sources, S.year, S.hidden);
-      body = '<div class="card">' + V.chart(stack, S) + '</div>' +
-        '<div class="card" style="margin-top:12px">' + donut(S, st) + '</div>' +
+      body = '<div class="card"><div class="card-title">دخل الشهور — ' + S.year + '</div>' +
+        V.chart(stack, S) + '</div>' +
+        '<div class="card" style="margin-top:12px"><div class="card-title">الدخل حسب المصدر في ' + S.year + '</div>' +
+        donut(S, st) + '</div>' +
         statRow(S, change, st);
     } else if (tab === 'yearly') {
       var years = C.yearsWithData(S.entries);
@@ -218,7 +273,8 @@
     }
 
     return '<section class="section">' +
-      '<div class="row between" style="margin-bottom:10px"><h1>التقارير</h1>' +
+      '<div class="rep-head"><span class="rh-ico">' + barsIcon() + '</span>' +
+      '<h1>التقارير والتحليلات</h1>' +
       '<span class="chip ghost">' + S.year + '</span></div>' +
       tabs + body + '</section>';
   }

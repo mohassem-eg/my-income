@@ -510,3 +510,115 @@ input.ml-amt{
 .ml-sub-amt{display:flex;align-items:baseline;gap:7px;font-size:30px;font-weight:900;color:var(--green);font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}
 .ml-sub-amt small{font-size:12px;font-weight:800;opacity:.85}
 .ml-sub-note{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.6}
+/* ============================================================ mockup pass (1.4.0)
+   His mockup, in Arabic and RTL: one card for the year total with the three-item
+   strip under it, tinted month rows, one coloured identity per source, and the
+   reports screen with value labels and percentages. */
+
+:root{
+  --card-solid:#141519;
+  --gold-line:rgba(255,201,74,.42);
+  --green:#3DDC84;
+  --red:#FF6B6B;
+}
+
+/* ---------- top bar ---------- */
+#topbar{background:rgba(10,10,12,.94);padding:calc(env(safe-area-inset-top) + 12px) 16px 12px}
+.brand-name{font-size:18px}
+.brand-sub{font-size:11px}
+
+/* ---------- year pill ---------- */
+.yr-pill{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:var(--card-solid);border:1px solid var(--line);border-radius:18px;
+  padding:5px;margin:2px 0 12px;
+}
+.yp-btn{
+  width:44px;height:40px;border:0;border-radius:13px;background:transparent;color:var(--ink-2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+}
+.yp-btn[disabled]{opacity:.25}
+.yr-lbl{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:900;color:var(--ink)}
+.yr-lbl svg{color:var(--ink-2)}
+.yr-lbl b{font-size:15.5px;letter-spacing:.4px}
+
+/* ---------- the year / month total card ---------- */
+.hero-total{
+  position:relative;overflow:hidden;border-radius:20px;padding:15px 16px 13px;
+  background:var(--card-solid);border:1px solid var(--gold-line);
+  box-shadow:0 12px 28px rgba(0,0,0,.45);
+}
+.hero-total::after{
+  content:"";position:absolute;inset-inline-end:-50px;top:-70px;width:180px;height:180px;
+  background:radial-gradient(circle,rgba(255,201,74,.14),transparent 62%);pointer-events:none;
+}
+.ht-head{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:800;color:var(--ink-2)}
+.ht-ico{display:flex;color:var(--yellow)}
+.ht-amt{
+  margin-top:4px;font-size:33px;font-weight:900;letter-spacing:-.8px;line-height:1.12;
+  color:var(--yellow);font-variant-numeric:tabular-nums;
+}
+.ht-cur{font-size:14px;font-weight:900;opacity:.85}
+.ht-stats{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:13px;padding-top:12px;
+  border-top:1px solid var(--line);
+}
+.ht-stat{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.hs-lbl{display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--muted)}
+.hs-ico{display:flex;align-items:center}
+.ht-stat b{font-size:13.5px;font-weight:900;font-variant-numeric:tabular-nums}
+.ht-stat.avg b{color:var(--green)}
+.ht-stat.avg .hs-ico{color:var(--green)}
+.ht-stat.hi b{color:var(--yellow)}
+.ht-stat.hi .hs-ico{color:var(--yellow)}
+.ht-stat.lo b{color:var(--red)}
+.ht-stat.lo .hs-ico{color:var(--red)}
+
+/* ---------- month rows ---------- */
+.mlist{gap:9px}
+.mrow{
+  background:linear-gradient(270deg,var(--tint,transparent) 0%,var(--card-solid) 62%);
+  border:1px solid var(--line);border-radius:16px;padding:12px 13px;gap:10px;
+}
+.mrow-ico{
+  width:34px;height:34px;border-radius:11px;background:rgba(255,255,255,.05);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);flex:0 0 auto;
+}
+.mrow-main{gap:5px}
+.mrow-main b{font-size:14.5px;font-weight:800}
+.mrow-sym{font-size:12.5px}
+.mrow-amt{font-size:15px;color:var(--yellow);font-weight:900}
+.mrow-chev{color:var(--muted)}
+
+/* ---------- add button ---------- */
+.add-month{
+  background:linear-gradient(180deg,var(--yellow-2),var(--yellow));color:#17130A;
+  border:0;border-radius:16px;font-weight:900;min-height:50px;margin-top:14px;
+  box-shadow:0 10px 24px rgba(255,201,74,.18);
+}
+
+/* ---------- source cards (month screen) ---------- */
+.src-card2{background:var(--card-solid);border:1px solid var(--line);border-radius:18px;padding:13px 14px;margin-bottom:10px}
+.sc2-head{gap:11px}
+.sc2-ico{width:38px;height:38px;border-radius:12px;font-size:0}
+.sc2-ico svg{width:20px;height:20px}
+.sc2-letter{font-size:15px;font-weight:900}
+.sc2-name{font-size:14.5px;font-weight:800}
+.sc2-amt{font-size:16px;color:var(--yellow);font-weight:900}
+.sc2-lines{border-top:0;margin-top:5px;padding-top:0;padding-inline-start:49px;gap:3px}
+.sc2-line{font-size:11.5px;color:var(--muted)}
+.sc2-line b{color:var(--ink-2);font-weight:700}
+.notes-box{background:var(--card-solid);border-radius:18px}
+.nb-title{font-size:12px;font-weight:900;color:var(--ink)}
+
+/* ---------- reports ---------- */
+.rep-head{display:flex;align-items:center;gap:9px;margin:2px 0 12px}
+.rep-head h1{font-size:19px;flex:1}
+.rh-ico{display:flex;color:var(--yellow)}
+.card{background:var(--card-solid);border-radius:18px;padding:14px}
+.card-title{font-size:13.5px;font-weight:900;color:var(--ink);margin-bottom:6px}
+.seg{background:var(--card-solid);border-radius:14px;padding:4px;margin-bottom:12px}
+.seg button.on{background:var(--yellow);color:#17130A;border-radius:11px;font-weight:900}
+.chart .bar-total{fill:var(--ink);font-size:11px;font-weight:800;font-family:inherit;opacity:.92}
+.stat-box{background:var(--card-solid);border-radius:16px}
+.donut-v{font-size:15px}
