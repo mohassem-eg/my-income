@@ -535,6 +535,23 @@
   }
 
   /* What a source's pin should remember: every line that has a number on screen now. */
+  /* The numbers a pinned source should repeat when this phone has no local copy:
+     taken from the most recent month before this one that has entries for it. */
+  function pinTemplateFor(entries, sources, source, year, month) {
+    var ym = function (e) { var d = String(dateOf(e) || ''); return d.slice(0, 7); };
+    var target = String(year) + '-' + ('0' + month).slice(-2);
+    var mine = (entries || []).filter(function (e) {
+      return String(e.source_id) === String(source.id) && ym(e) < target;
+    });
+    if (!mine.length) return {};
+    var latest = mine.map(ym).sort().pop();
+    var sheet = buildSheet(sources, entries, +latest.slice(0, 4), +latest.slice(5));
+    var block = (sheet.blocks || []).filter(function (b) {
+      return String(b.source.id) === String(source.id);
+    })[0];
+    return block ? pinTemplate(block, {}) : {};
+  }
+
   function pinTemplate(block, values) {
     var tpl = {};
     (block.lines || []).forEach(function (l) {
@@ -852,6 +869,7 @@
     buildSheet: buildSheet,
     applyPins: applyPins,
     pinTemplate: pinTemplate,
+    pinTemplateFor: pinTemplateFor,
     pinKey: pinKey,
     canonDetail: canonDetail,
     displayName: displayName,

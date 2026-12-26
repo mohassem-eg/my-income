@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.6.0';
+  var APP_VERSION = '1.6.1';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -379,23 +379,41 @@
     return sheet.blocks.filter(function (b) { return String(b.source.id) === String(sourceId); })[0] || null;
   }
 
+  function setPinned(sourceId, on) {
+    S.sources = (S.sources || []).map(function (s) {
+      return String(s.id) === String(sourceId) ? Object.assign({}, s, { pinned: on }) : s;
+    });
+  }
+
   function togglePin(sourceId) {
     var id = String(sourceId);
     S.pins = S.pins || {};
-    if (S.pins[id]) {
+    var src = (S.sources || []).filter(function (s) { return String(s.id) === id; })[0];
+    if (!src) return;
+    var on = !!(src.pinned || S.pins[id]);
+
+    if (on) {
       delete S.pins[id];
-      savePins(); U.toast('اتشال التثبيت', 'good'); render(); return;
+      savePins();
+      setPinned(id, false);
+      render();
+      DB.updateSource(id, { pinned: false })
+        .then(function () { U.toast('اتشال التثبيت', 'good'); })
+        .catch(function () { /* an install without the column keeps the local answer */ });
+      return;
     }
+
     var block = sheetBlockFor(id);
     if (!block) return;
     var tpl = C.pinTemplate(block, S.sheetValues || {});
-    if (!Object.keys(tpl).length) {
-      U.toast('اكتب مبلغ الأول، وبعدها ثبّته', 'bad'); return;
-    }
+    if (!Object.keys(tpl).length) { U.toast('اكتب مبلغ الأول، وبعدها ثبّته', 'bad'); return; }
     S.pins[id] = tpl;
     savePins();
-    U.toast('اتثبت — الأرقام دي هتنزل في كل شهر جديد', 'good');
+    setPinned(id, true);
     render();
+    DB.updateSource(id, { pinned: true })
+      .then(function () { U.toast('اتثبت — الأرقام دي هتنزل في كل شهر جديد', 'good'); })
+      .catch(function () { U.toast('اتثبت على الجهاز ده', 'good'); });
   }
 
   function capturePin(sourceId) {

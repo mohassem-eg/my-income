@@ -370,8 +370,13 @@
       '</div>';
   }
 
+  function isPinned(b, S) {
+    var id = String(b.source.id);
+    return !!(b.source.pinned || (S.pins && S.pins[id]));
+  }
+
   function pinButtons(b, S) {
-    var on = !!(S.pins && S.pins[String(b.source.id)]);
+    var on = isPinned(b, S);
     return '<span class="ml-pin-wrap">' +
       '<button type="button" class="ml-pin' + (on ? ' on' : '') + '" data-action="toggle-pin" data-source="' +
       esc(b.source.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
@@ -384,7 +389,7 @@
   }
 
   function monthSheet(S) {
-    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), S.pins);
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
     var values = S.sheetValues || {};
     var years = C.yearsWithData(S.entries);
     if (years.indexOf(S.sheetYear) === -1) years.push(S.sheetYear);
@@ -446,7 +451,7 @@
   }
 
   function refreshSheetTotals(S) {
-    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), S.pins);
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
     var plan = C.sheetPlan(sheet, S.sheetValues || {});
     var el = document.getElementById('sheetSubtotal');
     if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';
@@ -573,7 +578,21 @@
       '</div></section>';
   }
 
+  /* Which sources repeat, and with which numbers: the local copy when there is one,
+     otherwise the most recent month that has figures for that source. */
+  function pinTemplates(S, year, month) {
+    var out = {};
+    (S.sources || []).forEach(function (s) {
+      var id = String(s.id);
+      if (!isPinned({ source: s }, S)) return;
+      var tpl = (S.pins && S.pins[id]) || C.pinTemplateFor(S.entries, S.sources, s, year, month);
+      if (tpl && Object.keys(tpl).length) out[id] = tpl;
+    });
+    return out;
+  }
+
   V.home = home;
+  V.pinTemplates = pinTemplates;
   V.zakatView = zakatView;
   V.importView = importView;
   V.monthDetails = monthDetails;
