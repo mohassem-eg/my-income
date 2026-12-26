@@ -551,7 +551,7 @@
             (l.pinned ? '<button class="ex-unpin" data-action="exp-unpin" data-slot="' + esc(l.slot) + '" type="button" aria-label="شيل التثبيت">✕</button>' : '') +
             '</span>') +
         '<input class="ex-amt' + carried + '" data-slot="' + esc(l.slot) + '" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="' +
-        (l.amount === null || l.amount === undefined ? '' : String(l.amount)) + '">' +
+        (l.amount === null || l.amount === undefined || !l.amount ? '' : String(l.amount)) + '">' +
         (l.editableLabel
           ? '<button class="ex-pin" data-action="exp-pin" data-slot="' + esc(l.slot) + '" type="button" aria-label="تثبيت">تثبيت</button>'
           : '') +
