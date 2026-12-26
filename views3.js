@@ -322,7 +322,7 @@
           '<div class="ml-table">' +
           b.lines.map(function (l) { return amountInput(l, values); }).join('') +
           '<div class="ml-total-row"><span>Total ' + esc(b.source.name) + '</span>' +
-          '<b class="ml-sum" data-sum-for="' + esc(b.source.id) + '">' + (b.total ? fmt(b.total) : '—') + '</b></div>' +
+          '<b class="ml-sum' + (b.total ? '' : ' empty') + '" data-sum-for="' + esc(b.source.id) + '">' + (b.total ? fmt(b.total) : '—') + '</b></div>' +
           '</div></div>';
       }
       var line = b.lines[0];
@@ -375,7 +375,10 @@
         sum += typed || 0;
       });
       var node = document.querySelector('[data-sum-for="' + b.source.id + '"]');
-      if (node) node.textContent = sum ? fmt(C.round2(sum)) : '—';
+      if (node) {
+        node.textContent = sum ? fmt(C.round2(sum)) : '—';
+        node.className = 'ml-sum' + (sum ? '' : ' empty');
+      }
     });
     return plan;
   }

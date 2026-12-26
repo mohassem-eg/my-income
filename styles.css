@@ -483,10 +483,10 @@ select{background-image:none}
 .ml-name{font-size:15px;font-weight:800}
 .ml-sub{font-size:11px;color:var(--muted);margin-top:2px}
 .ml-line{display:flex;align-items:center;gap:10px;margin-top:9px;flex-wrap:nowrap}
-.ml-lbl{flex:1;min-width:0;font-size:12.5px;color:var(--ink-2);line-height:1.35}
+.ml-lbl{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--ink-2);line-height:1.35}
 .ml-lbl.muted{color:var(--muted)}
 input.ml-amt{
-  width:92px;flex:0 0 auto;text-align:end;background:transparent;
+  width:96px;flex:0 0 auto;text-align:center;background:transparent;
   border:0 !important;
   border-radius:0 !important;padding:5px 2px;font-size:15.5px;font-weight:900;color:var(--muted);
   font-variant-numeric:tabular-nums;outline:none;box-shadow:none !important;
@@ -497,10 +497,11 @@ input.ml-amt{
 .ml-table{margin-top:10px;border:1px dashed var(--line-2);border-radius:14px;padding:6px 12px}
 .ml-table .ml-line{margin-top:7px}
 .ml-table .ml-lbl{font-size:11.5px;color:var(--ink-2)}
-.ml-table input.ml-amt{width:92px;font-size:14.5px}
+.ml-table input.ml-amt{width:96px;font-size:14.5px}
 .ml-total-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;
   border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
 .ml-total-row b{font-size:15px;color:var(--green);font-variant-numeric:tabular-nums}
+.ml-total-row b.empty{color:#5E5E68;font-weight:700;font-size:13px}
 .ml-subtotal{
   background:linear-gradient(180deg,rgba(91,214,139,.14),rgba(91,214,139,.05));
   border:1px solid rgba(91,214,139,.38);border-radius:20px;padding:15px 18px;margin-bottom:14px;
