@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.4';
+  var APP_VERSION = '1.7.5';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -288,7 +288,10 @@
       if (HASH_LOCK) return;
       if (parseHash()) render();
     });
-    window.addEventListener('online', function () { renderBanners(); if (S.user) loadData(); });
+    window.addEventListener('online', function () {
+      renderBanners();
+      if (S.user) flushOffline().then(function () { return loadData(); });
+    });
     window.addEventListener('offline', function () { renderBanners(); });
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installPrompt = e; });
   }
@@ -560,6 +563,107 @@
       .then(function () { return loadExpenseItems(); })
       .then(function () { U.toast('اتشال التثبيت', 'good'); })
       .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  /* ------------------------------------------------------------------ autosave */
+  /* Nothing he types is lost: every amount box saves itself a moment after he
+     stops typing, the explicit buttons stay, and a save that cannot reach the
+     server waits in the phone until the connection comes back. */
+  var autoTimer = null;
+  var autoJob = null;
+
+  function offlineKey() { return 'mi.pending.' + ((S.user && S.user.id) || 'anon'); }
+
+  function setSaveState(state) {
+    var el = document.getElementById('saveState');
+    if (!el) return;
+    el.textContent = state === 'saving' ? 'بيتحفظ…' : state === 'off' ? 'مش متصل — هيتحفظ لما النت يرجع' : 'اتحفظ';
+    el.className = 'save-state' + (state === 'saving' ? ' busy' : state === 'off' ? ' off' : ' done');
+    el.hidden = false;
+    if (state === 'saved') {
+      clearTimeout(el._t);
+      el._t = setTimeout(function () { el.hidden = true; }, 2200);
+    }
+  }
+
+  function queueOffline(job) {
+    try {
+      var all = JSON.parse(localStorage.getItem(offlineKey()) || '[]');
+      all.push(job);
+      localStorage.setItem(offlineKey(), JSON.stringify(all));
+    } catch (e) {}
+  }
+
+  function flushOffline() {
+    var all = [];
+    try { all = JSON.parse(localStorage.getItem(offlineKey()) || '[]'); } catch (e) {}
+    if (!all.length || !online()) return Promise.resolve();
+    localStorage.removeItem(offlineKey());
+    return all.reduce(function (p, job) {
+      return p.then(function () { return saveJob(job); });
+    }, Promise.resolve());
+  }
+
+  function opsFor(job, withDeletes) {
+    var sheet = C.buildSheet(S.sources, S.entries, job.y, job.m);
+    var plan = C.sheetPlanBoxes(sheet, job.values || {}, job.extra || {});
+    return withDeletes ? plan.ops : plan.ops.filter(function (o) { return o.kind !== 'delete'; });
+  }
+
+  function applyOps(ops, y, m) {
+    var fallbackDate = (function () {
+      var today = C.todayISO();
+      return today.slice(0, 7) === y + '-' + ('0' + m).slice(-2) ? today : y + '-' + ('0' + m).slice(-2) + '-01';
+    })();
+    return Promise.all(ops.map(function (op) {
+      if (op.kind === 'delete') return DB.deleteEntry(op.entryId);
+      if (op.kind === 'update') return DB.updateEntry(op.entryId, { amount: op.amount });
+      return DB.addEntry({ entry_date: fallbackDate, source_id: op.line.sourceId, amount: op.amount,
+        detail: op.line.label || null });
+    }));
+  }
+
+  function saveJob(job) {
+    var ops = opsFor(job, false);
+    if (!ops.length) return Promise.resolve(true);
+    if (!online()) { queueOffline(job); return Promise.resolve(false); }
+    return applyOps(ops, job.y, job.m).then(function () { return DB.load(); })
+      .then(function (all) { S.entries = all.entries || S.entries; return true; });
+  }
+
+  function autosaveSheet() {
+    if (!S.user) return;
+    autoJob = { y: S.sheetYear, m: S.sheetMonth, values: Object.assign({}, S.sheetBoxes || {}),
+      extra: Object.assign({}, S.extraBoxes || {}) };
+    setSaveState('saving');
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(function () { flushAutosave(); }, 1300);
+  }
+
+  function flushAutosave() {
+    clearTimeout(autoTimer);
+    var job = autoJob;
+    autoJob = null;
+    if (!job) return Promise.resolve();
+    return saveJob(job).then(function (ok) {
+      if (!ok) { setSaveState('off'); return; }
+      S.sheetBoxes = {};
+      S.extraBoxes = {};
+      setSaveState('saved');
+      render();
+    }).catch(function () { setSaveState('off'); });
+  }
+
+  /* expenses and zakat save on their own too, a moment after the last keystroke */
+  var slotTimer = {};
+  function autosaveSlot(slot) {
+    clearTimeout(slotTimer[slot]);
+    slotTimer[slot] = setTimeout(function () { saveExpenseSlot(slot); }, 1100);
+  }
+  var zkTimer = {};
+  function autosaveZakat(id) {
+    clearTimeout(zkTimer[id]);
+    zkTimer[id] = setTimeout(function () { zakatSaveEntry(id); }, 1100);
   }
 
   /* ------------------------------------------------------------------ pins */
@@ -1180,6 +1284,7 @@
 
     switch (a) {
       case 'nav':
+        flushAutosave();
         S.view = d.view;
         S.focusId = '';
         if (d.view === 'sources' && !S.sheetYear) {
@@ -1421,8 +1526,11 @@
       S.sheetBoxes[el.getAttribute('data-box')] = el.value;
       el.classList.toggle('has', String(el.value).trim() !== '');
       V.refreshSheetTotals(S);
+      autosaveSheet();
       return;
     }
+    if (el.classList && el.classList.contains('ex-amt')) { autosaveSlot(el.getAttribute('data-slot')); return; }
+    if (el.classList && el.classList.contains('zk-amt')) { autosaveZakat(el.getAttribute('data-id')); return; }
     if (el.getAttribute('data-input') === 'q') {
       S.q = el.value;
       S.focusId = 'q';

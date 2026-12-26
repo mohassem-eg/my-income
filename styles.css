@@ -739,3 +739,10 @@ input.ml-amt{
 .ml-boxes{flex:0 0 auto}
 .src-share{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:2px;text-align:start}
 .grand-total b{font-size:17px;font-weight:900;color:var(--yellow)}
+.save-state{position:fixed;inset-inline:0;bottom:14px;margin:0 auto;width:max-content;z-index:90;
+  padding:7px 14px;border-radius:999px;font-size:11.5px;font-weight:800;
+  background:rgba(20,22,28,.94);border:1px solid var(--line);color:var(--ink-2);
+  box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.save-state.busy{color:var(--yellow);border-color:rgba(255,201,74,.4)}
+.save-state.done{color:#5BD68B;border-color:rgba(91,214,139,.4)}
+.save-state.off{color:#FF8A94;border-color:rgba(255,95,109,.4)}
