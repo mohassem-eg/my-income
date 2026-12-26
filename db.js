@@ -188,6 +188,30 @@
       .then(function (r) { if (r.error) throw r.error; return true; });
   }
 
+  /* notes: pasted text, kept exactly as it was pasted */
+  function loadNotes() {
+    return client.from('notes').select('*').order('updated_at', { ascending: false }).then(function (r) {
+      if (r.error) {
+        if (missingTable(r.error)) return { ready: false, notes: [] };
+        throw r.error;
+      }
+      return { ready: true, notes: r.data || [] };
+    });
+  }
+
+  function saveNote(userId, id, title, body) {
+    var row = { user_id: userId, id: id || newId(), title: title || '', body: body == null ? '' : body,
+      updated_at: new Date().toISOString() };
+    return client.from('notes')
+      .upsert(row, { onConflict: 'user_id,id' })
+      .then(function (r) { if (r.error) throw r.error; return row; });
+  }
+
+  function deleteNote(userId, id) {
+    return client.from('notes').delete().eq('user_id', userId).eq('id', id)
+      .then(function (r) { if (r.error) throw r.error; return true; });
+  }
+
   function saveZakatYear(userId, year, base, rate) {
     return unwrap(client.from('zakat_years')
       .upsert({ user_id: userId, year: year, base: base, rate: rate }, { onConflict: 'user_id,year' })
@@ -346,6 +370,9 @@
     saveExpenseItem: saveExpenseItem,
     updateExpenseItem: updateExpenseItem,
     saveZakatYear: saveZakatYear,
+    loadNotes: loadNotes,
+    saveNote: saveNote,
+    deleteNote: deleteNote,
     saveZakatEntry: saveZakatEntry,
     updateZakatEntry: updateZakatEntry,
     deleteZakatEntry: deleteZakatEntry,

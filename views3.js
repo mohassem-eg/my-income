@@ -364,6 +364,55 @@
       '</div></div>';
   }
 
+  /* ============================================================ notes */
+  var NOTE_NUM = ['١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', '١١', '١٢', '١٣', '١٤', '١٥', '١٦', '١٧', '١٨', '١٩', '٢٠'];
+
+  function noteTitle(n, i) {
+    var t = String((n && n.title) || '').trim();
+    if (t) return t;
+    return 'ملاحظة ' + (NOTE_NUM[i] || String(i + 1));
+  }
+
+  function notesView(S) {
+    var n = S.notes || { ready: true, notes: [] };
+    if (n.ready === false) {
+      return '<section class="section fade-up"><div class="card">' +
+        '<div class="section-title"><span>ملاحظاتي</span></div>' +
+        '<div class="empty">' + sunSvg(56) + '<h3>لسه محتاج تشغيل الكود</h3>' +
+        '<p>الملاحظات محتاجة جدول واحد في قاعدة البيانات. شغّل بلوك <b>notes.sql</b> مرة واحدة من SQL Editor.</p></div>' +
+        '<button class="btn ghost block" data-action="notes-retry" type="button">جرّب تاني</button></div></section>';
+    }
+    var list = (n.notes || []).slice().sort(function (a, b) {
+      return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+    });
+    var open = S.noteId ? list.filter(function (x) { return String(x.id) === String(S.noteId); })[0] : null;
+    if (open) {
+      var idx = list.map(function (x) { return String(x.id); }).indexOf(String(open.id));
+      return '<section class="section fade-up">' +
+        '<div class="row between" style="margin-bottom:10px">' +
+        '<button class="btn ghost sm" data-action="note-close" type="button">رجوع</button>' +
+        '<button class="btn danger sm" data-action="note-del" data-id="' + esc(open.id) + '" type="button">امسح</button></div>' +
+        '<div class="card">' +
+        '<input id="noteTitle" class="note-title" type="text" dir="auto" autocomplete="off" placeholder="' +
+        esc(noteTitle(open, idx)) + '" value="' + esc(open.title || '') + '">' +
+        '<textarea id="noteBody" class="note-area" dir="auto" rows="16" spellcheck="false" ' +
+        'placeholder="الصق أو اكتب هنا…">' + esc(open.body || '') + '</textarea>' +
+        '<div class="tiny muted" style="margin-top:8px">العنوان والكلام بيتحفظوا لوحدهم، وزي ما كتبتهم بالظبط.</div></div></section>';
+    }
+    return '<section class="section fade-up">' +
+      '<div class="section-title"><span>ملاحظاتي</span><span class="tiny muted">' + list.length + ' ملاحظة</span></div>' +
+      '<button class="btn primary block" data-action="note-new" type="button">أضف ملاحظة</button>' +
+      (list.length ? '<div class="notes-grid">' + list.map(function (x, i) {
+        var body = String(x.body || '');
+        var preview = body.trim() ? body.slice(0, 120) : 'فاضية — دوس تفتحها وتكتب';
+        return '<button class="note-card" data-action="note-open" data-id="' + esc(x.id) + '" type="button">' +
+          '<span class="nc-title">' + esc(noteTitle(x, i)) + '</span>' +
+          '<span class="nc-body">' + esc(preview) + '</span>' +
+          '<span class="nc-date">' + esc(String(x.updated_at || '').slice(0, 10)) + '</span></button>';
+      }).join('') + '</div>' : '<div class="card" style="margin-top:12px"><div class="empty"><p>مفيش ملاحظات لسه.</p></div></div>') +
+      '</section>';
+  }
+
   /* ============================================================ landing */
   /* The opening screen he asked for: one coloured box per section. Bright and
      simple; the numbers come from the same data the sections use. */
@@ -385,6 +434,8 @@
         icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/>' },
       { view: 'reports', cls: 't-amber', label: 'التقارير', value: fmt(ys.income), sub: 'السنة ' + S.monthView.year,
         icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
+      { view: 'notes', cls: 't-amber', label: 'ملاحظاتي', value: String(((S.notes && S.notes.notes) || []).length), sub: 'ملاحظة',
+        icon: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>' },
       { view: 'settings', cls: 't-slate', label: 'الإعدادات', value: '', sub: 'الحساب والتحديث',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21"/>' }
     ];
@@ -798,6 +849,7 @@
 
   V.home = home;
   V.landing = landingView;
+  V.notes = notesView;
   V.pinTemplates = pinTemplates;
   V.zakatView = zakatView;
   V.expensesView = expensesView;

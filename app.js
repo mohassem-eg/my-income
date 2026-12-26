@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.7.6';
+  var APP_VERSION = '1.8.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -92,7 +92,7 @@
       S.view = 'month';
       return true;
     }
-    if (['dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['landing', 'notes', 'home', 'dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -133,6 +133,7 @@
       else {
         switch (S.view) {
           case 'landing': html = V.landing(S); break;
+          case 'notes': html = V.notes(S); break;
           case 'months': html = V.months(S); break;
           case 'month': html = V.monthDetails(S); break;
           case 'sheet': html = V.monthSheet(S); break;
@@ -239,7 +240,7 @@
   }
 
   function updateTabs() {
-    var map = { landing: 'landing', home: 'dash', dash: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
+    var map = { landing: 'landing', notes: 'notes', home: 'dash', dash: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
       reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings',
       zakat: 'zakat', expenses: 'expenses' };
     var active = map[S.view] || 'dash';
@@ -298,6 +299,7 @@
 
   function startSession(user) {
     loadZakat();
+    loadNotes();
     loadExpenseItems();
     loadPins();
     var same = S.user && S.user.id === user.id;
@@ -311,6 +313,57 @@
   }
 
   /* ------------------------------------------------------------------ zakat */
+  function loadNotes(force) {
+    return DB.loadNotes().then(function (n) {
+      S.notes = n;
+      if (force) U.toast(n.ready ? 'الملاحظات جاهزة' : 'الجدول لسه مش موجود', n.ready ? 'good' : 'bad');
+      render();
+    }).catch(function (err) {
+      S.notes = { ready: false, notes: [], error: DB.describe(err) };
+      render();
+    });
+  }
+
+  function noteNew() {
+    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    DB.saveNote(S.user && S.user.id, null, '', '').then(function (row) {
+      S.notes = S.notes || { ready: true, notes: [] };
+      S.notes.notes = (S.notes.notes || []).concat([row]);
+      S.noteId = row.id;
+      render();
+      var el = document.getElementById('noteBody');
+      if (el && el.focus) el.focus();
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  var noteTimer = null;
+  function noteChanged() {
+    var el = document.getElementById('noteBody');
+    var titleEl = document.getElementById('noteTitle');
+    if (!el || !S.noteId) return;
+    var body = el.value;
+    var title = titleEl ? titleEl.value : '';
+    var row = ((S.notes && S.notes.notes) || []).filter(function (x) { return String(x.id) === String(S.noteId); })[0];
+    if (row) { row.body = body; row.title = title; }
+    setSaveState('saving');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function () {
+      if (!online()) { setSaveState('off'); return; }
+      DB.saveNote(S.user && S.user.id, S.noteId, title, body).then(function () {
+        setSaveState('saved');
+      }).catch(function () { setSaveState('off'); });
+    }, 1000);
+  }
+
+  function noteDelete(id) {
+    DB.deleteNote(S.user && S.user.id, id).then(function () {
+      S.notes.notes = ((S.notes && S.notes.notes) || []).filter(function (x) { return String(x.id) !== String(id); });
+      S.noteId = null;
+      render();
+      U.toast('اتمسحت', 'good');
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
   function loadZakat(force) {
     return DB.loadZakat().then(function (z) {
       S.zakat = z;
@@ -1468,6 +1521,11 @@
       case 'zakat-year': S.zakatYear = (S.zakatYear || new Date().getFullYear()) + (+d.dir); render(); break;
       case 'zakat-retry': loadZakat(true); break;
       case 'zk-add': zakatAddEntry(+d.month); break;
+      case 'notes-retry': loadNotes(true); break;
+      case 'note-new': noteNew(); break;
+      case 'note-open': S.noteId = d.id; render(); break;
+      case 'note-close': S.noteId = null; render(); break;
+      case 'note-del': noteDelete(d.id); break;
       case 'zk-del': zakatDeleteEntry(d.id); break;
       case 'expenses-retry': loadExpenseItems(true); break;
       case 'exp-pin':
@@ -1563,6 +1621,7 @@
       autosaveSheet();
       return;
     }
+    if (el.id === 'noteBody' || el.id === 'noteTitle') { noteChanged(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { autosaveSlot(el.getAttribute('data-slot')); return; }
     if (el.classList && el.classList.contains('zk-amt')) { autosaveZakat(el.getAttribute('data-id')); return; }
     if (el.getAttribute('data-input') === 'q') {
