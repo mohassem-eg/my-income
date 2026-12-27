@@ -835,10 +835,15 @@
       '</div>' +
 
       '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>' + C.monthName(month) + ' ' + year + '</span></div>' +
+      '<div class="kv"><span>دخل الشهر</span><span>' + (monthIncome.income === null ? 'لا توجد بيانات' : fmt(monthIncome.income) + ' ج.م') + '</span></div>' +
+      '<div class="kv"><span>مصاريف الشهر</span><span>' + (monthHasFigures ? fmt(C.round2(board.total)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<div class="kv total"><span>اللي حوشته في الشهر</span><span>' + (savedMonth === null ? 'لا توجد بيانات' : fmt(savedMonth) + ' ج.م') + '</span></div>' +
+      '<div class="divider"></div>' +
       '<div class="section-title"><span>السنة ' + year + '</span></div>' +
-      '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? '—' : fmt(yearIncome.income)) + ' ج.م</span></div>' +
-      '<div class="kv"><span>مصاريف السنة</span><span>' + fmt(C.round2(yearExpenses)) + ' ج.م</span></div>' +
-      '<div class="kv"><span>اللي حوشته في السنة</span><span>' + (savedYear === null ? '—' : fmt(savedYear) + ' ج.م') + '</span></div>' +
+      '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? 'لا توجد بيانات' : fmt(yearIncome.income) + ' ج.م') + '</span></div>' +
+      '<div class="kv"><span>مصاريف السنة</span><span>' + (yearHasFigures ? fmt(C.round2(yearExpenses)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<div class="kv total"><span>اللي حوشته في السنة</span><span>' + (savedYear === null ? 'لا توجد بيانات' : fmt(savedYear) + ' ج.م') + '</span></div>' +
       '</div></section>';
   }
 
