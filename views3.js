@@ -294,7 +294,7 @@
       '<div class="rep-head"><span class="rh-ico">' + barsIcon() + '</span>' +
       '<h1>التقارير والتحليلات</h1>' +
       '<span class="chip ghost">' + S.year + '</span></div>' +
-      tabs + body + monthCard + '</section>';
+      tabs + body + monthCurve(S) + yearCurve(S) + monthCard + '</section>';
   }
 
   function sourceBars(S, st) {
@@ -312,6 +312,71 @@
         '<div class="bar"><i style="width:' + Math.max(3, (r.total / max) * 100) + '%;background:' + esc(r.s.color) + '"></i></div>' +
         '</div><span class="val">' + fmt(r.total) + '</span></div>';
     }).join('');
+  }
+
+  /* One curve over time: the shape of the year, with its highest and lowest
+     points marked. Drawn right to left so it reads with the Arabic page. */
+  function curveCard(title, sub, rows) {
+    var pts = (rows || []).filter(function (r) { return r.value !== null && r.value !== undefined; });
+    if (pts.length < 2) {
+      return '<div class="card" style="margin-top:12px"><div class="section-title"><span>' + esc(title) + '</span></div>' +
+        '<div class="empty"><p>محتاج شهرين على الأقل عشان يترسم الخط.</p></div></div>';
+    }
+    var W = 340, H = 168, padX = 26, padY = 26;
+    var vals = pts.map(function (r) { return r.value; });
+    var max = Math.max.apply(null, vals), min = Math.min.apply(null, vals);
+    var span = (max - min) || 1;
+    var step = (W - padX * 2) / (pts.length - 1);
+    var X = function (i) { return W - padX - i * step; };
+    var Y = function (v) { return H - padY - ((v - min) / span) * (H - padY * 2); };
+    var line = pts.map(function (r, i) { return X(i).toFixed(1) + ',' + Y(r.value).toFixed(1); }).join(' ');
+    var area = 'M ' + X(0).toFixed(1) + ',' + (H - padY) + ' L ' + line.split(' ').join(' L ') +
+      ' L ' + X(pts.length - 1).toFixed(1) + ',' + (H - padY) + ' Z';
+    var hi = 0, lo = 0;
+    pts.forEach(function (r, i) { if (r.value > pts[hi].value) hi = i; if (r.value < pts[lo].value) lo = i; });
+    var mark = function (i, cls) {
+      var r = pts[i];
+      return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(r.value).toFixed(1) + '" r="4.5" class="cv-dot ' + cls + '"/>' +
+        '<text x="' + X(i).toFixed(1) + '" y="' + (Y(r.value) - 9).toFixed(1) + '" class="cv-lab ' + cls + '" text-anchor="middle">' +
+        esc(r.label) + ' ' + fmt(r.value) + '</text>';
+    };
+    return '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>' + esc(title) + '</span>' +
+      (sub ? '<span class="tiny muted">' + esc(sub) + '</span>' : '') + '</div>' +
+      '<svg class="curve" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(title) + '">' +
+      '<line x1="0" y1="' + (H - padY) + '" x2="' + W + '" y2="' + (H - padY) + '" class="cv-axis"/>' +
+      '<path d="' + area + '" class="cv-area"/>' +
+      '<polyline points="' + line + '" class="cv-line"/>' +
+      (pts.length > 1 ? mark(hi, 'hi') + mark(lo, 'lo') : '') +
+      pts.map(function (r, i) {
+        /* twelve Arabic month names do not fit side by side: label every other
+           one, and always anchor the two ends so nothing is clipped */
+        if (pts.length > 6 && i % 2 === 1) return '';
+        var anchor = i === 0 ? 'end' : (i === pts.length - 1 ? 'start' : 'middle');
+        return '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" class="cv-x" text-anchor="' + anchor + '">' +
+          esc(r.label) + '</text>';
+      }).join('') +
+      '</svg></div>';
+  }
+
+  function monthCurve(S) {
+    var months = C.monthlyTotals(S.entries, S.year) || [];
+    var byMonth = {};
+    months.forEach(function (m) { byMonth[m.month] = m.total; });
+    var rows = [];
+    for (var m = 1; m <= 12; m++) {
+      rows.push({ label: C.MONTHS_AR[m - 1], value: byMonth[m] === undefined ? null : byMonth[m] });
+    }
+    return curveCard('شكل الدخل في ' + S.year, 'أعلى شهر وأقل شهر معلّمين', rows);
+  }
+
+  function yearCurve(S) {
+    var years = C.yearsWithData(S.entries).slice().sort(function (a, b) { return a - b; });
+    var rows = years.map(function (y) {
+      var st = C.stats(S.entries, y);
+      return { label: String(y), value: st.monthsWithData ? st.yearTotal : null };
+    });
+    return curveCard('سنة ورا سنة', 'كل نقطة إجمالي سنة', rows);
   }
 
   function donut(S, st) {
