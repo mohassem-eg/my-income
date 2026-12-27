@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.1';
+  var APP_VERSION = '2.10.2';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -951,19 +951,39 @@
     var uid = S.user && S.user.id;
     U.closeSheet();
     U.toast('برجّع النسخة…');
-    var jobs = BACKUP_TABLES.map(function (t) {
-      var rows = (data.tables[t] || []).map(function (r) {
-        var copy = Object.assign({}, r);
-        copy.user_id = uid;
-        return copy;
+    var plan = C.restorePlan(data, S.sources || []);
+    var results = [];
+    var total = 0;
+    /* one table at a time, in dependency order: a row that points at a source
+       must never be written before that source exists */
+    var chain = plan.ops.reduce(function (p, op) {
+      return p.then(function () {
+        var rows = op.rows.map(function (r) {
+          var copy = Object.assign({}, r);
+          copy.user_id = uid;
+          return copy;
+        });
+        return DB.importRows(op.table, rows).then(function (n) {
+          results.push({ table: op.table, rows: n });
+          total += n;
+        }).catch(function (err) {
+          results.push({ table: op.table, rows: 0, error: DB.describe(err) });
+        });
       });
-      return DB.importRows(t, rows).catch(function () { return 0; });
-    });
-    Promise.all(jobs).then(function (counts) {
-      var n = counts.reduce(function (a, b) { return a + b; }, 0);
+    }, Promise.resolve());
+    chain.then(function () {
       S.backupPending = null;
       return loadData(true).then(function () { loadZakat(); loadNotes(); loadExpenseItems(); })
-        .then(function () { U.toast('رجعت ' + n + ' سجل', 'good'); });
+        .then(function () {
+          var bad = results.filter(function (r) { return r.error; });
+          if (!bad.length) { U.toast('رجعت ' + total + ' سجل', 'good'); return; }
+          U.openSheet('الاسترجاع خلص',
+            '<div class="notice warn">اترجعت ' + total + ' سجل. الجداول دي ما اترجعتش كاملة:</div>' +
+            bad.map(function (r) {
+              return '<div class="kv"><span>' + U.esc(r.table) + '</span><span class="tiny muted">' + U.esc(r.error) + '</span></div>';
+            }).join('') +
+            '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+        });
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 

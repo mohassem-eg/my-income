@@ -664,6 +664,53 @@
     };
   }
 
+  /* ---------- restoring a backup into an account ----------
+     A new account is seeded with the six default sources, so a backup made in
+     another account cannot simply be inserted row by row: the source ids differ
+     and the names collide. This maps every source in the file onto the account's
+     own source of the same name, keeps the rest, and rewrites the references.
+     Order matters: sources first, then what points at them. */
+  var RESTORE_ORDER = ['income_sources', 'source_details', 'income_entries', 'month_marks',
+    'month_expenses', 'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
+
+  function nameKey(s) { return String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase(); }
+
+  function restorePlan(data, existingSources) {
+    var tables = (data && data.tables) || {};
+    var byName = {};
+    (existingSources || []).forEach(function (s) { byName[nameKey(s.name)] = s; });
+    var idMap = {};
+    var ops = [];
+    var skipped = [];
+
+    var sources = (tables.income_sources || []).slice();
+    var sourceRows = [];
+    sources.forEach(function (r) {
+      var hit = byName[nameKey(r.name)];
+      if (hit) { idMap[String(r.id)] = hit.id; return; }   /* already there: keep the account's own row */
+      idMap[String(r.id)] = r.id;
+      sourceRows.push(r);
+    });
+    if (sourceRows.length) ops.push({ table: 'income_sources', rows: sourceRows });
+
+    RESTORE_ORDER.slice(1).forEach(function (t) {
+      var rows = (tables[t] || []).slice();
+      if (!rows.length) return;
+      if (t === 'source_details' || t === 'income_entries') {
+        var kept = [];
+        rows.forEach(function (r) {
+          var mapped = idMap[String(r.source_id)];
+          if (!mapped) { skipped.push({ table: t, id: r.id, why: 'source not in this backup' }); return; }
+          kept.push(Object.assign({}, r, { source_id: mapped }));
+        });
+        if (kept.length) ops.push({ table: t, rows: kept });
+        return;
+      }
+      ops.push({ table: t, rows: rows });
+    });
+    return { ops: ops, skipped: skipped, order: RESTORE_ORDER };
+  }
+
   /* ---------- months log ---------- */
   function yearsWithData(entries) {
     var set = {};
@@ -1063,6 +1110,8 @@
     stackData: stackData,
     filterEntries: filterEntries,
     yearsWithData: yearsWithData,
+    restorePlan: restorePlan,
+    RESTORE_ORDER: RESTORE_ORDER,
     yearOptions: yearOptions,
     YEAR_MIN: YEAR_MIN,
     yearMax: yearMax,
