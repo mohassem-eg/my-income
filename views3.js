@@ -825,7 +825,7 @@
       '</div></div>' +
 
       '<div class="card" style="margin-top:12px">' +
-      '<div class="section-title"><span>مصاريف الشهر</span></div>' +
+      '<div class="section-title"><span>المصاريف الأساسية</span></div>' +
       fixed.map(line).join('') +
       '<div class="ex-sums">' +
       '<div class="ex-sum"><span>إجمالي المصاريف الأساسية</span>' +
