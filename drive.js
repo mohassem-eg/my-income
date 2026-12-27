@@ -30,6 +30,7 @@ var Drive = (function () {
       lastAt: state.lastAt || null,
       lastName: state.lastName || null,
       lastError: state.lastError || null,
+      needsTap: !!state.needsTap,
       busy: busy
     };
   }
@@ -78,7 +79,8 @@ var Drive = (function () {
   function stamp() {
     var d = new Date();
     function p(n) { return ('0' + n).slice(-2); }
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' +
+      p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
   }
 
   function check(res) {
@@ -136,7 +138,14 @@ var Drive = (function () {
         return prune(tk).then(function () { return true; });
       })
       .catch(function (err) {
-        state.lastError = String((err && err.message) || err).slice(0, 160);
+        var msg = String((err && err.message) || err);
+        /* Google only hands a fresh token back inside a click, so after the
+           hour is up the next copy needs one tap in الإعدادات. Say that plainly
+           instead of showing a Google error he cannot read. */
+        state.needsTap = /timeout|popup|no_token|sign_in/.test(msg);
+        state.lastError = state.needsTap
+          ? 'محتاج تدوس «اربط Google Drive» مرة تانية عشان النسخة الجديدة تكمل. بياناتك على السيرفر زي ما هي.'
+          : msg.slice(0, 160);
         store();
         return false;
       })

@@ -271,7 +271,7 @@
     }
     return '<div class="kv"><span>الحالة</span><span>متصل</span></div>' +
       '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
-      (st.lastError ? '<div class="notice warn" style="margin-top:8px">آخر محاولة ما نجحتش (' + esc(st.lastError) + '). البيانات على السيرفر زي ما هي، والنسخة هتتحاول تاني لوحدها.</div>' : '') +
+      (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
       '<button class="btn block ghost" data-action="drive-backup" type="button" style="margin-top:10px">اعمل نسخة دلوقتي</button>' +
       '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
