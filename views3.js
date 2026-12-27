@@ -506,7 +506,7 @@
     ];
     return '<section class="section fade-up landing">' +
       '<div class="land-hero">' + sunSvg(58) +
-      '<div class="lh-text"><b>My Income and Zakat</b><span>اختار القسم اللي عايزه</span></div></div>' +
+      '<div class="lh-text"><b>نظرة عامة</b><span>كل حاجة في صفحة واحدة — دوس على أي صندوق</span></div></div>' +
       '<div class="land-grid">' +
       tiles.map(function (t) {
         return '<button class="ltile ' + t.cls + '" data-action="nav" data-view="' + t.view + '" type="button">' +
