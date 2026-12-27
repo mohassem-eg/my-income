@@ -168,6 +168,14 @@ var Drive = (function () {
      and the app picks it up here and drops him back on الإعدادات. */
   function consumeRedirect() {
     var h = String(location.hash || '');
+    if (h.indexOf('error=') !== -1 && h.indexOf('access_token=') === -1) {
+      state.lastError = 'ما وافقتش على الوصول لـ Drive. النسخة التلقائية واقفة، والحفظ على السيرفر شغال عادي.';
+      state.needsTap = true;
+      store();
+      try { history.replaceState(null, '', location.pathname + location.search + '#settings'); } catch (e) {}
+      emit();
+      return false;
+    }
     if (h.indexOf('access_token=') === -1) return false;
     var params = {};
     h.replace(/^#/, '').split('&').forEach(function (kv) {
@@ -190,21 +198,30 @@ var Drive = (function () {
     return true;
   }
 
+  /* Android Chrome drops the popup: it opens, comes back blank, and the app
+     never sees a token. So the connect step is a plain full-page redirect to
+     Google, and the answer comes back in the address bar where consumeRedirect
+     picks it up. No popup, nothing to block. */
+  function redirectUri() {
+    return location.origin + location.pathname;
+  }
+
   function connect() {
-    if (!available()) return Promise.reject(new Error('google_sign_in_not_loaded'));
-    return new Promise(function (resolve, reject) {
-      var client;
-      try {
-        client = google.accounts.oauth2.initTokenClient({
-          client_id: CFG.GOOGLE_CLIENT_ID,
-          scope: CFG.DRIVE_SCOPE || 'https://www.googleapis.com/auth/drive.file',
-          ux_mode: 'redirect',
-          callback: function () { /* the answer arrives on the way back, in consumeRedirect */ }
-        });
-        client.requestAccessToken({ prompt: 'consent' });
-      } catch (e) { reject(e); return; }
-      resolve(null); /* the page is leaving for Google */
-    });
+    try {
+      var params = [
+        'client_id=' + encodeURIComponent(CFG.GOOGLE_CLIENT_ID),
+        'redirect_uri=' + encodeURIComponent(redirectUri()),
+        'response_type=token',
+        'scope=' + encodeURIComponent(CFG.DRIVE_SCOPE || 'https://www.googleapis.com/auth/drive.file'),
+        'include_granted_scopes=true',
+        'prompt=consent',
+        'state=myincome'
+      ];
+      location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params.join('&');
+      return Promise.resolve(null);
+    } catch (e) {
+      return Promise.reject(e);
+    }
   }
 
   function disconnect() {
