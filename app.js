@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.8.0';
+  var APP_VERSION = '2.8.1';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1699,12 +1699,11 @@
       case 'pin-line': pinLine(d.source, d.label); break;
       case 'backup-export': backupExport(); break;
       case 'drive-connect':
+        /* the page goes to Google and comes back; drive.js picks the token up
+           from the address bar and takes the first copy */
         U.toast('بفتح تسجيل Google…');
-        Drive.connect().then(function (ok) {
-          U.toast(ok ? 'اتصل — والنسخة اتحفظت على Drive' : 'اتصل، بس النسخة ما اتحفظتش دلوقتي', ok ? 'good' : 'bad');
-          render();
-        }).catch(function () {
-          U.toast('مقدرتش أكمّل تسجيل Google', 'bad');
+        Drive.connect().catch(function () {
+          U.toast('مقدرتش أفتح تسجيل Google', 'bad');
           render();
         });
         break;
