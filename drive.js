@@ -162,13 +162,48 @@ var Drive = (function () {
     timer = setTimeout(function () { backup('auto'); }, 5000);
   }
 
+  /* On a phone Chrome the popup can come back blank and the app never sees the
+     token, so the connect step uses Google's redirect mode instead: the page
+     goes to Google, comes back to this same page with the token in the hash,
+     and the app picks it up here and drops him back on الإعدادات. */
+  function consumeRedirect() {
+    var h = String(location.hash || '');
+    if (h.indexOf('access_token=') === -1) return false;
+    var params = {};
+    h.replace(/^#/, '').split('&').forEach(function (kv) {
+      var p = kv.split('=');
+      if (!p[0]) return;
+      params[decodeURIComponent(p[0])] = decodeURIComponent(String(p[1] || '').replace(/\+/g, ' '));
+    });
+    if (!params.access_token) return false;
+    var scopes = String(params.scope || '');
+    if (scopes.indexOf('drive.file') === -1 && scopes.indexOf('drive.appdata') === -1) return false;
+    token = {
+      value: params.access_token,
+      exp: Date.now() + ((+params.expires_in || 3600) - 60) * 1000
+    };
+    state.connected = true;
+    state.lastError = null;
+    state.needsTap = false;
+    store();
+    try { history.replaceState(null, '', location.pathname + location.search + '#settings'); } catch (e) {}
+    return true;
+  }
+
   function connect() {
-    return requestToken(true).then(function () {
-      state.connected = true;
-      state.lastError = null;
-      store();
-      emit();
-      return backup('connect');
+    if (!available()) return Promise.reject(new Error('google_sign_in_not_loaded'));
+    return new Promise(function (resolve, reject) {
+      var client;
+      try {
+        client = google.accounts.oauth2.initTokenClient({
+          client_id: CFG.GOOGLE_CLIENT_ID,
+          scope: CFG.DRIVE_SCOPE || 'https://www.googleapis.com/auth/drive.file',
+          ux_mode: 'redirect',
+          callback: function () { /* the answer arrives on the way back, in consumeRedirect */ }
+        });
+        client.requestAccessToken({ prompt: 'consent' });
+      } catch (e) { reject(e); return; }
+      resolve(null); /* the page is leaving for Google */
     });
   }
 
@@ -205,6 +240,10 @@ var Drive = (function () {
   function init(bridge) {
     app = bridge || null;
     installHooks();
+    if (consumeRedirect()) {
+      emit();
+      setTimeout(function () { backup('connect'); }, 6000);
+    }
     return status();
   }
 
