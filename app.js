@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.6.0';
+  var APP_VERSION = '2.6.1';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1749,6 +1749,7 @@
     if (el.getAttribute && el.getAttribute('data-input') === 'src-year') { S.sheetYear = +el.value; render(); return; }
     if (el.getAttribute && el.getAttribute('data-input') === 'exp-month') { S.expMonth = +el.value; render(); return; }
     if (el.getAttribute && el.getAttribute('data-input') === 'exp-year') { S.expYear = +el.value; render(); return; }
+    if (el.getAttribute && el.getAttribute('data-input') === 'report-year') { S.year = +el.value; render(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.classList && el.classList.contains('ex-name')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }

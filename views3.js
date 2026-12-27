@@ -293,7 +293,11 @@
       printBar('التقارير', String(S.year)) +
       '<div class="rep-head"><span class="rh-ico">' + barsIcon() + '</span>' +
       '<h1>التقارير والتحليلات</h1>' +
-      '<span class="chip ghost">' + S.year + '</span></div>' +
+      '<select data-input="report-year" aria-label="السنة" style="width:112px;flex:0 0 auto;text-align:center">' +
+      C.yearOptions(S.entries, S.year).map(function (y) {
+        return '<option value="' + y + '"' + (y === S.year ? ' selected' : '') + '>' + y + '</option>';
+      }).join('') +
+      '</select></div>' +
       tabs + body + monthCurve(S) + yearCurve(S) + monthCard + '</section>';
   }
 
