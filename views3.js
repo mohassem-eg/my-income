@@ -590,7 +590,9 @@
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
     var values = S.sheetValues || {};
     var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.sheetYear) === -1) years.push(S.sheetYear);
+    [S.sheetYear, new Date().getFullYear(), new Date().getFullYear() + 1].forEach(function (y) {
+      if (years.indexOf(y) === -1) years.push(y);
+    });
     years.sort(function (a, b) { return b - a; });
 
     var carriedCount = sheet.blocks.reduce(function (n, b) {

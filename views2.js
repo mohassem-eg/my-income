@@ -124,10 +124,10 @@
         '<div class="src-share" data-share-for="' + esc(s.id) + '">' +
         (monthTotal && monthIncome ? pctOf(monthTotal, monthIncome) + '٪ من دخل ' + C.monthName(mm) : '') + '</div>' +
         '</div>' : '';
-      var open = String(S.openSource || '') === String(s.id);
+      var open = false;
       var chipCount = mine.length;
       var shareTxt = (monthTotal && monthIncome) ? pctOf(monthTotal, monthIncome) + '٪' : '';
-      var tile = '<button class="src-tile' + (open ? ' open' : '') + '" data-action="src-toggle" data-id="' + esc(s.id) + '" type="button">' +
+      var tile = '<button class="src-tile" data-action="src-open" data-id="' + esc(s.id) + '" type="button">' +
         '<span class="st-bar" style="background:' + esc(s.color) + '"></span>' +
         '<span class="st-name">' + esc(C.displayName(s.name)) + '</span>' +
         '<span class="st-amt">' + (monthTotal ? fmt(monthTotal) : '—') + '</span>' +
@@ -163,7 +163,11 @@
     }).join('');
 
     var years = C.yearsWithData(S.entries);
-    if (years.indexOf(my) === -1) years.push(my);
+    /* the year he is posting to, this calendar year and the next one are always
+       offered, so a new year is reachable before it has any data */
+    [my, new Date().getFullYear(), new Date().getFullYear() + 1].forEach(function (y) {
+      if (years.indexOf(y) === -1) years.push(y);
+    });
     years.sort(function (a, b) { return b - a; });
     return '<section class="section fade-up">' +
       '<div class="section-title"><span>مصادر الدخل</span><span class="tiny muted">' + S.sources.length + ' مصدر</span></div>' +
@@ -191,6 +195,63 @@
       '<input id="srcName" name="name" type="text" placeholder="مثال: Consulting" autocomplete="off"></div>' +
       '<button class="btn primary block" type="submit">أضف المصدر</button>' +
       '</form></section>';
+  }
+
+  /* One source on its own page: its details as boxes, each opening its amounts. */
+  function sourcePage(S) {
+    var s = (S.sources || []).filter(function (x) { return String(x.id) === String(S.openSource); })[0];
+    if (!s) return '<section class="section"><div class="card"><div class="empty"><p>المصدر مش موجود.</p></div></div></section>';
+    var my = +S.sheetYear || S.monthView.year;
+    var mm = +S.sheetMonth || S.monthView.month;
+    var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, my, mm), V.pinTemplates(S, my, mm));
+    var block = (sheet.blocks || []).filter(function (b) { return String(b.source.id) === String(s.id); })[0];
+    var monthIncome = sheet.subtotal || 0;
+    var monthTotal = block ? block.total : 0;
+    var pct = monthIncome ? Math.round((monthTotal / monthIncome) * 100) : 0;
+    var mine = (S.details || []).filter(function (d) { return String(d.source_id) === String(s.id); });
+    var values = S.sheetBoxes || {};
+    var pins = (S.pins && S.pins[String(s.id)]) || {};
+
+    var tiles = (block ? block.lines : []).map(function (l) {
+      var open = String(S.openDetail || '') === String(l.key);
+      var on = Object.prototype.hasOwnProperty.call(pins, C.pinKey(l.label));
+      var amt = l.amount;
+      var head = '<button class="det-tile' + (open ? ' open' : '') + '" data-action="det-toggle" data-key="' + esc(l.key) + '" type="button">' +
+        '<span class="dt-name">' + esc(l.label === null ? C.displayName(s.name) : l.label) + '</span>' +
+        '<span class="dt-amt">' + (amt === null || amt === undefined ? '—' : fmt(amt)) + '</span>' +
+        (monthTotal ? '<span class="dt-share">' + (amt ? Math.round((amt / monthTotal) * 100) : 0) + '٪ من مجموع ' + esc(C.displayName(s.name)) + '</span>' : '') +
+        '</button>';
+      if (!open) return head;
+      return '<div class="det-open">' + head +
+        '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0) +
+        '<button class="line-pin' + (on ? ' on' : '') + '" data-action="pin-line" data-source="' + esc(s.id) +
+        '" data-label="' + esc(l.label === null ? '' : l.label) + '" type="button" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        (on ? 'مثبّت' : 'تثبيت') + '</button></div>' +
+        '<div class="ml-total-row"><span>مجموع ' + esc(l.label === null ? C.displayName(s.name) : l.label) + '</span>' +
+        '<b class="ml-sum' + (amt ? '' : ' empty') + '" data-sum-for="' + esc(s.id) + '">' + (amt ? fmt(amt) : '—') + '</b></div>' +
+        '</div>';
+    }).join('');
+
+    return '<section class="section fade-up">' +
+      '<div class="row between" style="margin-bottom:12px">' +
+      '<span class="tiny muted">بتسجّل في ' + C.monthName(mm) + ' ' + my + '</span></div>' +
+      '<div class="card" style="margin-bottom:12px">' +
+      '<div class="row between"><span style="font-size:17px;font-weight:900">' + esc(C.displayName(s.name)) + '</span>' +
+      '<b style="font-size:19px;font-weight:900;color:var(--yellow)">' + (monthTotal ? fmt(monthTotal) : '—') + '</b></div>' +
+      '<div class="src-share" data-share-for="' + esc(s.id) + '">' + (monthTotal && monthIncome ? pct + '٪ من دخل ' + C.monthName(mm) : '') + '</div>' +
+      '<div class="tiny muted" style="margin-top:6px">' + mine.length + ' تفصيل · ' + fmt(C.stats(S.entries, S.year).bySource[String(s.id)] || 0) + ' ج.م في ' + S.year + '</div>' +
+      '</div>' +
+      '<div class="det-grid">' + tiles + '</div>' +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>تفاصيل المصدر</span></div>' +
+      (mine.length ? mine.map(function (d) {
+        return '<span class="detail-chip">' + esc(C.canonDetail(d.name)) +
+          '<button type="button" data-action="del-detail" data-id="' + esc(d.id) + '" aria-label="حذف التفصيل">×</button></span>';
+      }).join('') : '<div class="tiny muted">مفيش تفاصيل — المصدر ده بيتسجل بمبلغ واحد.</div>') +
+      '<button class="btn ghost block" data-action="edit-details" data-id="' + esc(s.id) + '" type="button" style="margin-top:10px">زوّد أو امسح تفصيل</button>' +
+      '</div>' +
+      '<button class="btn primary block" data-action="save-sheet" type="button" style="margin-top:12px">احفظ ' + C.monthName(mm) + ' ' + my + '</button>' +
+      '</section>';
   }
 
   /* ============================ settings ============================ */
@@ -334,6 +395,7 @@
 
   V.entry = entry;
   V.sources = sources;
+  V.sourcePage = sourcePage;
   V.settings = settings;
   V.exportView = exportView;
   V.marksSheet = marksSheet;

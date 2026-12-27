@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.1.0';
+  var APP_VERSION = '2.2.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -92,7 +92,7 @@
       S.view = 'month';
       return true;
     }
-    if (['landing', 'notes', 'home', 'dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['landing', 'notes', 'source', 'home', 'dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -128,12 +128,14 @@
         '<button class="icon-btn" data-action="refresh" type="button" aria-label="تحديث">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>';
 
+      var INNER = { source: 1, month: 1, months: 1, entry: 1, export: 1 };
       if (S.status === 'loading' && !S.entries.length && !S.sources.length) html = loadingView();
       else if (S.status === 'error' && !S.entries.length) html = errorView();
       else {
         switch (S.view) {
           case 'landing': html = V.landing(S); break;
           case 'notes': html = V.notes(S); break;
+          case 'source': html = V.sourcePage(S); break;
           case 'months': html = V.months(S); break;
           case 'month': html = V.monthDetails(S); break;
           case 'sheet': html = V.monthSheet(S); break;
@@ -146,6 +148,12 @@
           case 'zakat': html = V.zakatView(S); break;
           case 'expenses': html = V.expensesView(S); break;
           default: html = V.home(S);
+        }
+        if (INNER[S.view]) {
+          html = '<div class="backbar"><button class="btn ghost sm" data-action="back" type="button">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+            'stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-inline-end:4px">' +
+            '<path d="M15 6l-6 6 6 6"/></svg>رجوع</button></div>' + html;
         }
       }
     }
@@ -240,7 +248,7 @@
   }
 
   function updateTabs() {
-    var map = { landing: 'landing', notes: 'notes', home: 'dash', dash: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
+    var map = { landing: 'landing', notes: 'notes', source: 'sources', home: 'dash', dash: 'dash', months: 'dash', month: 'dash', sheet: 'add', entry: 'add',
       reports: 'reports', sources: 'sources', settings: 'settings', export: 'settings',
       zakat: 'zakat', expenses: 'expenses' };
     var active = map[S.view] || 'dash';
@@ -1374,6 +1382,7 @@
     switch (a) {
       case 'nav':
         flushAutosave();
+        S.prev = S.view;
         S.view = d.view;
         S.focusId = '';
         if (d.view === 'sources' && !S.sheetYear) {
@@ -1537,7 +1546,10 @@
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'pin-line': pinLine(d.source, d.label); break;
-      case 'src-toggle': S.openSource = (String(S.openSource || '') === String(d.id)) ? null : d.id; render(); break;
+      case 'src-open': S.openSource = d.id; S.openDetail = null; S.prev = 'sources'; S.view = 'source'; render(); break;
+      case 'src-back': S.view = 'sources'; S.openDetail = null; render(); break;
+      case 'back': flushAutosave(); S.view = S.prev || 'landing'; S.openDetail = null; render(); break;
+      case 'det-toggle': S.openDetail = (String(S.openDetail || '') === String(d.key)) ? null : d.key; render(); break;
       case 'confirm-remove-fixed': doRemoveFixedSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;

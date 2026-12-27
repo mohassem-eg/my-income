@@ -782,3 +782,19 @@ input.ml-amt{
 .zk-what::placeholder{color:#6C7480;font-weight:600}
 .zk-row .zk-payee{flex:1 1 auto}
 .zk-row .zk-amt{flex:0 0 84px}
+/* ---------- one source page ---------- */
+.det-grid{display:grid;grid-template-columns:1fr;gap:10px}
+.det-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 14px;
+  box-shadow:var(--shadow);font:inherit;color:var(--ink);cursor:pointer}
+.det-tile.open{border-color:rgba(245,179,1,.45)}
+.dt-name{font-size:14px;font-weight:900;white-space:normal;overflow-wrap:anywhere}
+.dt-amt{font-size:20px;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
+.dt-share{font-size:11.5px;font-weight:700;color:var(--muted)}
+.det-open{background:var(--card);border:1px solid rgba(245,179,1,.35);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow)}
+.det-open .det-tile{box-shadow:none;border:0;padding:0 0 8px}
+.src-entry .ml-line,.det-open .ml-line{flex-wrap:wrap}
+.src-entry .ml-lbl,.det-open .ml-lbl{flex:1 1 100%;min-width:0}
+.src-entry .ml-boxes,.det-open .ml-boxes{flex:1 1 100%;justify-content:flex-start}
+.backbar{margin:2px 0 10px}
+.backbar .btn{display:inline-flex;align-items:center;gap:2px}
