@@ -830,7 +830,7 @@
   function zakatSummary(yearRows, paymentRows, year, entryRows) {
     var ys = {}, ps = {}, lines = {}, keys = [];
     (yearRows || []).forEach(function (r) {
-      ys[+r.year] = { base: num(r.base), rate: num(r.rate) };
+      ys[+r.year] = { base: num(r.base), rate: num(r.rate), carry_override: r.carry_override };
       keys.push(+r.year);
     });
     var push = function (y, m, line) {
@@ -877,6 +877,9 @@
 
     var cur = ys[target] || { base: 0, rate: 0 };
     var due = round2(cur.base * cur.rate / 100);
+    /* he can type the carried figure himself; that number wins over the computed one */
+    var carryEdited = cur.carry_override !== null && cur.carry_override !== undefined && cur.carry_override !== '';
+    if (carryEdited) carry = round2(num(cur.carry_override));
     var months = [], paid = 0;
     for (var m = 1; m <= 12; m++) {
       var ls = monthLines(target, m).map(function (l) {
@@ -896,6 +899,7 @@
       year: target, base: cur.base, rate: cur.rate, due: due,
       carryIn: round2(carry), carryFrom: carryFrom,
       total: total, paid: round2(paid), remaining: remaining,
+      carryEdited: !!carryEdited, computedCarry: round2(carry),
       months: months
     };
   }

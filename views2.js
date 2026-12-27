@@ -170,6 +170,7 @@
     });
     years.sort(function (a, b) { return b - a; });
     return '<section class="section fade-up">' +
+      V.printBar('مصادر الدخل', C.monthName(mm) + ' ' + my) +
       '<div class="section-title"><span>مصادر الدخل</span><span class="tiny muted">' + S.sources.length + ' مصدر</span></div>' +
       '<div class="card" style="margin-bottom:12px">' +
       '<div class="tiny muted" style="margin-bottom:8px">بتسجّل في شهر</div>' +
@@ -275,6 +276,10 @@
       '<div class="section-title"><span>البيانات</span></div>' +
       '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
+      '<button class="btn block primary" data-action="backup-export" type="button" style="margin-top:8px">تصدير نسخة (JSON)</button>' +
+      '<button class="btn block ghost" data-action="backup-import" type="button" style="margin-top:8px">استرجاع من نسخة</button>' +
+      '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
+      '<div class="tiny muted" style="margin-top:8px">النسخة فيها كل حاجة: الشهور والمصادر والتفاصيل والمصاريف والزكاة والملاحظات. تقدر تنزّلها أو تبعتها لنفسك، وترجّعها على أي جهاز من «استرجاع من نسخة».</div>' +
       '<button class="btn block ghost" data-action="nav" data-view="import" type="button" style="margin-top:8px">استيراد بيانات قديمة</button>' +
       '<button class="btn block ghost" data-action="marks-manager" type="button" style="margin-top:8px">علامات الشهور</button>' +
       '</div></section>' +

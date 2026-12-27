@@ -226,10 +226,40 @@
       .then(function (r) { if (r.error) throw r.error; return true; });
   }
 
-  function saveZakatYear(userId, year, base, rate) {
-    return unwrap(client.from('zakat_years')
-      .upsert({ user_id: userId, year: year, base: base, rate: rate }, { onConflict: 'user_id,year' })
-      .select().single());
+  /* Backup restore: every table upserts on its own key, so restoring twice does
+     not duplicate anything. */
+  var CONFLICT = {
+    income_sources: 'user_id,id', source_details: 'user_id,id', income_entries: 'user_id,id',
+    month_marks: 'user_id,id', month_expenses: 'user_id,year,month', zakat_years: 'user_id,year',
+    zakat_payments: 'user_id,year,month', zakat_entries: 'user_id,id', expense_items: 'user_id,id',
+    notes: 'user_id,id'
+  };
+
+  function importRows(table, rows) {
+    if (!rows || !rows.length) return Promise.resolve(0);
+    var onConflict = CONFLICT[table];
+    if (!onConflict) return Promise.reject(new Error('unknown table ' + table));
+    return client.from(table).upsert(rows, { onConflict: onConflict })
+      .then(function (r) { if (r.error) throw r.error; return rows.length; });
+  }
+
+  function saveZakatYear(userId, year, base, rate, carryOverride) {
+    var row = { user_id: userId, year: year, base: base, rate: rate };
+    if (carryOverride !== undefined) row.carry_override = carryOverride;
+    return client.from('zakat_years')
+      .upsert(row, { onConflict: 'user_id,year' })
+      .then(function (r) {
+        if (r.error) {
+          /* the column may not exist yet: save the rest rather than losing it */
+          if (carryOverride !== undefined && /carry_override/i.test(String(r.error.message || ''))) {
+            delete row.carry_override;
+            return client.from('zakat_years').upsert(row, { onConflict: 'user_id,year' })
+              .then(function (r2) { if (r2.error) throw r2.error; return row; });
+          }
+          throw r.error;
+        }
+        return row;
+      });
   }
 
   function saveZakatPayment(userId, year, month, payee, amount) {
@@ -384,6 +414,7 @@
     saveExpenseItem: saveExpenseItem,
     updateExpenseItem: updateExpenseItem,
     saveZakatYear: saveZakatYear,
+    importRows: importRows,
     loadNotes: loadNotes,
     saveNote: saveNote,
     deleteNote: deleteNote,

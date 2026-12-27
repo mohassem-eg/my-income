@@ -79,6 +79,7 @@
     }).join('') : '<div class="empty" style="padding:18px"><p>لسه مفيش شهور مسجّلة في ' + S.year + '.</p></div>';
 
     return '<section class="section">' +
+      printBar('الدخل', String(S.year)) +
       '<div class="yr-pill">' +
       '<button class="yp-btn" data-action="step-year" data-dir="-1" type="button" aria-label="السنة السابقة"' +
       (prevYear ? '' : ' disabled') + '>' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
@@ -291,6 +292,7 @@
       '</div>';
 
     return '<section class="section">' +
+      printBar('التقارير', String(S.year)) +
       '<div class="rep-head"><span class="rh-ico">' + barsIcon() + '</span>' +
       '<h1>التقارير والتحليلات</h1>' +
       '<span class="chip ghost">' + S.year + '</span></div>' +
@@ -476,6 +478,15 @@
           '<span class="nc-date">' + esc(String(x.updated_at || '').slice(0, 10)) + '</span></button>';
       }).join('') + '</div>' : '<div class="card" style="margin-top:12px"><div class="empty"><p>مفيش ملاحظات لسه.</p></div></div>') +
       '</section>';
+  }
+
+  /* A clean print/PDF header and its button, shared by every section. */
+  function printBar(title, sub) {
+    return '<div class="print-bar">' +
+      '<div class="print-only print-head"><b>My Income and Zakat</b><span>' + esc(title) +
+      (sub ? ' — ' + esc(sub) : '') + '</span></div>' +
+      '<button class="btn ghost sm print-btn" data-action="print" type="button">طباعة / PDF</button>' +
+      '</div>';
   }
 
   /* ============================================================ landing */
@@ -794,6 +805,7 @@
     var free = board.lines.filter(function (l) { return l.free; });
 
     return '<section class="section fade-up">' +
+      printBar('مصاريفي', C.monthName(month) + ' ' + year) +
       '<div class="row" style="gap:8px;margin-bottom:12px">' +
       '<select data-input="exp-month" style="flex:1">' +
       C.MONTHS_AR.map(function (n, i) {
@@ -848,6 +860,7 @@
     var money = function (v) { return fmt(v) + ' ج.م'; };
 
     return '<section class="section fade-up">' +
+      printBar('الزكاة', String(year)) +
       '<div class="yr-pill">' +
       '<button class="yp-btn" data-action="zakat-year" data-dir="-1" type="button" aria-label="السنة السابقة">' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
       '<span class="yr-lbl">' + calIcon() + '<b>' + year + '</b></span>' +
@@ -867,20 +880,25 @@
       '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>الزكاة المستحقة ' + year + '</div>' +
       '<div class="ht-amt" id="zkDue">' + fmt(sum.due) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
-      (hasPrev ? '<div class="ml-carry-note" style="margin-top:10px">باقي من سنة ' + sum.carryFrom + ': ' + money(sum.carryIn) +
-        '<br>المطلوب الكلي: <b>' + money(sum.total) + '</b></div>'
-        : '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
+      '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
           '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
-          '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>') +
-      (hasPrev ? '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
-        '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
-        '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>' : '') +
+          '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>' +
       '<div class="ht-sub" id="zkLeftLine">' + (sum.remaining > 0
         ? 'فاضل ' + money(sum.remaining) + ' لسه ما اتصرفوش'
         : 'تمام، مفيش باقي على السنة دي') + '</div>' +
       '</div>' +
 
       (z.entriesReady === false ? '<div class="notice" style="margin-top:12px">الدفعات بالتفصيل (أكتر من دفعة في الشهر) محتاجة كود صغير في قاعدة البيانات: شغّل <b>zakat-entries.sql</b> مرة واحدة، وبعدها هتظهر هنا.</div>' : '') +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="section-title"><span>تفصيل زكاة ' + year + '</span></div>' +
+      '<div class="kv"><span>زكاة السنة دي</span><span>' + money(sum.due) + '</span></div>' +
+      '<div class="kv"><span>الباقي من زكاة السنة اللي فاتت</span>' +
+      '<span class="zk-carry-wrap"><input class="zk-carry" id="zkCarry" type="text" inputmode="decimal" dir="ltr" ' +
+      'value="' + (sum.carryIn ? String(sum.carryIn) : '') + '" placeholder="0"></span></div>' +
+      '<div class="kv total"><span>إجمالي اللي عليك السنة دي</span><span id="zkTotal">' + money(sum.total) + '</span></div>' +
+      (sum.carryEdited ? '<div class="tiny muted" style="margin-top:6px">الرقم اللي كتبته إنت هو المستخدم. سيب الخانة فاضية عشان يرجع يحسبها لوحده من سنة ' +
+        (sum.carryFrom || (year - 1)) + '.</div>' : '') +
+      '</div>' +
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>الدفعات شهر بشهر</span></div>' +
       sum.months.map(function (m) {
@@ -918,6 +936,7 @@
   V.home = home;
   V.landing = landingView;
   V.notes = notesView;
+  V.printBar = printBar;
   V.pinTemplates = pinTemplates;
   V.zakatView = zakatView;
   V.expensesView = expensesView;

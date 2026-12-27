@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.2.0';
+  var APP_VERSION = '2.4.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -387,17 +387,22 @@
     });
   }
 
-  function zakatSaveYear() {
+  function zakatSaveYear(extra) {
     var base = C.parseAmount(document.getElementById('zkBase').value) || 0;
     var rate = C.parseAmount(document.getElementById('zkRate').value) || 0;
     var year = S.zakatYear || new Date().getFullYear();
+    var carryEl = document.getElementById('zkCarry');
+    var carryRaw = carryEl ? String(carryEl.value).trim() : '';
+    var carryOverride = carryRaw === '' ? null : (C.parseAmount(carryRaw) || 0);
+    var sendCarry = (extra && extra.carry !== undefined) ? extra.carry : undefined;
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
-    DB.saveZakatYear(S.user && S.user.id, year, base, rate).then(function () {
+    DB.saveZakatYear(S.user && S.user.id, year, base, rate,
+      sendCarry !== undefined ? sendCarry : carryOverride).then(function () {
       S.zakat = S.zakat || { ready: true, years: [], payments: [] };
       S.zakat.years = (S.zakat.years || []).filter(function (r) { return +r.year !== +year; })
-        .concat([{ year: year, base: base, rate: rate }]);
+        .concat([{ year: year, base: base, rate: rate, carry_override: sendCarry !== undefined ? sendCarry : carryOverride }]);
       U.toast('اتحفظ', 'good');
-      zakatRefreshTotals();
+      render();
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
@@ -760,6 +765,125 @@
       localStorage.setItem(flag, '1');
       return loadData(true);
     }).catch(function () {});
+  }
+
+  /* ------------------------------------------------------------------ backup */
+  /* Everything for his account in one JSON file, and a way back in. The data
+     already lives in Supabase behind his sign-in, so a new phone with the same
+     account gets it all back on its own; this file is the belt-and-braces copy. */
+  var BACKUP_TABLES = ['income_sources', 'source_details', 'income_entries', 'month_marks',
+    'month_expenses', 'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
+
+  function backupExport() {
+    if (!online()) { U.toast('محتاج إنترنت عشان تجيب النسخة.', 'bad'); return; }
+    U.toast('بجهّز النسخة…');
+    Promise.all([
+      DB.load(), DB.loadZakat(), DB.loadNotes(), DB.loadExpenseItems()
+    ]).then(function (r) {
+      var all = r[0] || {};
+      var z = r[1] || {};
+      var data = {
+        app: 'my-income',
+        exported_at: new Date().toISOString(),
+        tables: {
+          income_sources: all.sources || [],
+          source_details: all.details || [],
+          income_entries: all.entries || [],
+          month_marks: all.marks || [],
+          month_expenses: all.expenses || [],
+          zakat_years: z.years || [],
+          zakat_payments: z.payments || [],
+          zakat_entries: z.entries || [],
+          expense_items: (r[3] && r[3].items) || [],
+          notes: (r[2] && r[2].notes) || []
+        }
+      };
+      var name = 'my-income-backup-' + C.todayISO() + '.json';
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      S.backupFile = { blob: blob, name: name };
+      var canShare = false;
+      try {
+        canShare = !!(navigator.canShare && navigator.share &&
+          navigator.canShare({ files: [new File([blob], name, { type: 'application/json' })] }));
+      } catch (e) { canShare = false; }
+      U.openSheet('النسخة جاهزة',
+        '<div class="notice">فيها ' + (Object.keys(data.tables).reduce(function (n, t) {
+          return n + (data.tables[t] || []).length;
+        }, 0)) + ' سجل من كل الجداول، باسم <bdi dir="ltr">' + U.esc(name) + '</bdi>.<br><br>' +
+        'نزّلها على الموبايل تحتفظ بيها، أو ابعتها لنفسك على تابليت أو موبايل تاني.</div>' +
+        '<button class="btn primary block" data-action="backup-download" type="button">نزّل الملف</button>' +
+        (canShare ? '<button class="btn ghost block" data-action="backup-share" type="button">شارك الملف</button>' : '') +
+        '<button class="btn ghost block" data-action="close-sheet" type="button">إغلاق</button>');
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+  }
+
+  function backupDownload() {
+    var f = S.backupFile;
+    if (!f) return;
+    var url = URL.createObjectURL(f.blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+    U.closeSheet();
+    U.toast('النسخة نزلت — هتلاقيها في التنزيلات', 'good');
+  }
+
+  function backupShare() {
+    var f = S.backupFile;
+    if (!f || !navigator.share) return;
+    var file = new File([f.blob], f.name, { type: 'application/json' });
+    navigator.share({ files: [file], title: f.name }).then(function () {
+      U.closeSheet();
+    }).catch(function () { /* he cancelled the share sheet */ });
+  }
+
+  function backupRead(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data = null;
+      try { data = JSON.parse(String(reader.result || '')); } catch (e) { data = null; }
+      if (!data || !data.tables) { U.toast('الملف ده مش نسخة من التطبيق', 'bad'); return; }
+      var counts = BACKUP_TABLES.map(function (t) {
+        return { table: t, rows: (data.tables[t] || []).length };
+      }).filter(function (x) { return x.rows > 0; });
+      var total = counts.reduce(function (a, b) { return a + b.rows; }, 0);
+      if (!total) { U.toast('النسخة فاضية', 'bad'); return; }
+      S.backupPending = data;
+      U.openSheet('استرجاع من نسخة',
+        '<div class="notice">النسخة دي اتعملت في ' + U.esc(String(data.exported_at || '').slice(0, 10)) + ' وفيها ' + total + ' سجل:<br>' +
+        counts.map(function (x) { return '• ' + x.table + ': ' + x.rows; }).join('<br>') +
+        '<br><br>الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.</div>' +
+        '<button class="btn primary block" data-action="backup-confirm" type="button">أيوه، رجّعها</button>' +
+        '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+    };
+    reader.readAsText(file);
+  }
+
+  function backupRestore() {
+    var data = S.backupPending;
+    if (!data) return;
+    if (!online()) { U.toast('محتاج إنترنت عشان ترجّع النسخة.', 'bad'); return; }
+    var uid = S.user && S.user.id;
+    U.closeSheet();
+    U.toast('برجّع النسخة…');
+    var jobs = BACKUP_TABLES.map(function (t) {
+      var rows = (data.tables[t] || []).map(function (r) {
+        var copy = Object.assign({}, r);
+        copy.user_id = uid;
+        return copy;
+      });
+      return DB.importRows(t, rows).catch(function () { return 0; });
+    });
+    Promise.all(jobs).then(function (counts) {
+      var n = counts.reduce(function (a, b) { return a + b; }, 0);
+      S.backupPending = null;
+      return loadData(true).then(function () { loadZakat(); loadNotes(); loadExpenseItems(); })
+        .then(function () { U.toast('رجعت ' + n + ' سجل', 'good'); });
+    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
   /* ------------------------------------------------------------------ pins */
@@ -1546,6 +1670,12 @@
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'pin-line': pinLine(d.source, d.label); break;
+      case 'backup-export': backupExport(); break;
+      case 'print': window.print(); break;
+      case 'backup-download': backupDownload(); break;
+      case 'backup-share': backupShare(); break;
+      case 'backup-import': { var bf = document.getElementById('backupFile'); if (bf) bf.click(); break; }
+      case 'backup-confirm': backupRestore(); break;
       case 'src-open': S.openSource = d.id; S.openDetail = null; S.prev = 'sources'; S.view = 'source'; render(); break;
       case 'src-back': S.view = 'sources'; S.openDetail = null; render(); break;
       case 'back': flushAutosave(); S.view = S.prev || 'landing'; S.openDetail = null; render(); break;
@@ -1600,6 +1730,7 @@
     if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.classList && el.classList.contains('ex-name')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }
+    if (el.id === 'zkCarry') { zakatSaveYear(); return; }
     if (el.classList && el.classList.contains('zk-amt')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
     if (el.classList && el.classList.contains('zk-payee')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
     if (el.id === 'importFile') {
@@ -1634,6 +1765,12 @@
       el.classList.toggle('has', String(el.value).trim() !== '');
       V.refreshSheetTotals(S);
       autosaveSheet();
+      return;
+    }
+    if (el.id === 'backupFile') {
+      var f = el.files && el.files[0];
+      backupRead(f);
+      el.value = '';
       return;
     }
     if (el.id === 'noteBody' || el.id === 'noteTitle') { noteChanged(); return; }
