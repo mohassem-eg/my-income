@@ -168,9 +168,9 @@
     });
   }
 
-  function saveZakatEntry(userId, id, year, month, payee, amount) {
+  function saveZakatEntry(userId, id, year, month, payee, amount, what) {
     var row = { user_id: userId, id: id || newId(), year: year, month: month,
-      payee: payee || '', amount: amount || 0 };
+      payee: payee || '', amount: amount || 0, what: what || '' };
     return client.from('zakat_entries')
       .upsert(row, { onConflict: 'user_id,id' })
       .then(function (r) { if (r.error) throw r.error; return row; });
@@ -179,7 +179,21 @@
   function updateZakatEntry(userId, id, patch) {
     return client.from('zakat_entries').update(cleanKeepEmpty(patch))
       .eq('user_id', userId).eq('id', id)
-      .then(function (r) { if (r.error) throw r.error; return true; });
+      .then(function (r) {
+        if (r.error) {
+          /* the «عبارة عن إيه» column may not exist yet: save the rest rather than
+             losing what he typed */
+          if (patch && patch.what !== undefined && /what/i.test(String(r.error.message || ''))) {
+            var without = {};
+            Object.keys(patch).forEach(function (k) { if (k !== 'what') without[k] = patch[k]; });
+            return client.from('zakat_entries').update(cleanKeepEmpty(without))
+              .eq('user_id', userId).eq('id', id)
+              .then(function (r2) { if (r2.error) throw r2.error; return true; });
+          }
+          throw r.error;
+        }
+        return true;
+      });
   }
 
   function deleteZakatEntry(userId, id) {

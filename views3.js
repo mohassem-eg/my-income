@@ -888,6 +888,7 @@
           (m.lines || []).map(function (l) {
             return '<div class="zk-row">' +
               '<input class="zk-payee" data-id="' + esc(l.id) + '" type="text" placeholder="لمين دفعت" value="' + esc(l.payee) + '">' +
+              '<input class="zk-what" data-id="' + esc(l.id) + '" type="text" placeholder="عبارة عن إيه" value="' + esc(l.what || '') + '">' +
               '<input class="zk-amt" data-id="' + esc(l.id) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
               (l.amount ? String(l.amount) : '') + '">' +
               '<button class="zk-del" data-action="zk-del" data-id="' + esc(l.id) + '" type="button" aria-label="امسح الدفعة">✕</button>' +

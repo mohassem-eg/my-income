@@ -842,13 +842,13 @@
       entryRows.forEach(function (r) {
         var y = +r.year, m = +r.month;
         if (!y || !m) return;
-        push(y, m, { id: r.id, payee: r.payee || '', amount: num(r.amount) });
+        push(y, m, { id: r.id, payee: r.payee || '', what: r.what || '', amount: num(r.amount) });
         keys.push(y);
       });
     } else {
       (paymentRows || []).forEach(function (r) {
         var y = +r.year;
-        push(y, +r.month, { id: 'zp-' + y + '-' + (+r.month), payee: r.payee || '', amount: num(r.amount) });
+        push(y, +r.month, { id: 'zp-' + y + '-' + (+r.month), payee: r.payee || '', what: '', amount: num(r.amount) });
         keys.push(y);
       });
     }
@@ -880,7 +880,7 @@
     var months = [], paid = 0;
     for (var m = 1; m <= 12; m++) {
       var ls = monthLines(target, m).map(function (l) {
-        return { id: l.id, payee: l.payee, amount: round2(l.amount || 0) };
+        return { id: l.id, payee: l.payee, what: l.what || '', amount: round2(l.amount || 0) };
       });
       var sub = round2(monthPaid(target, m));
       paid += sub;

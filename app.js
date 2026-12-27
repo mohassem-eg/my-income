@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.0.2';
+  var APP_VERSION = '2.1.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -397,16 +397,18 @@
 
   function zakatSaveEntry(id) {
     var payEl = document.querySelector('.zk-payee[data-id="' + id + '"]');
+    var whatEl = document.querySelector('.zk-what[data-id="' + id + '"]');
     var amtEl = document.querySelector('.zk-amt[data-id="' + id + '"]');
     if (!amtEl && !payEl) return;
     var payee = payEl ? payEl.value.trim() : '';
+    var what = whatEl ? whatEl.value.trim() : '';
     var amount = amtEl ? (C.parseAmount(amtEl.value) || 0) : 0;
     var row = zakatEntries().filter(function (r) { return String(r.id) === String(id); })[0];
     var month = row ? +row.month : 1;
     if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
-    DB.updateZakatEntry(S.user && S.user.id, id, { payee: payee, amount: amount })
+    DB.updateZakatEntry(S.user && S.user.id, id, { payee: payee, what: what, amount: amount })
       .then(function () {
-        if (row) { row.payee = payee; row.amount = amount; }
+        if (row) { row.payee = payee; row.what = what; row.amount = amount; }
         zakatRefreshTotals();
       })
       .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
@@ -1611,7 +1613,7 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
-    if (el.id === 'zkBase' || el.id === 'zkRate' || (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-payee')))) {
+    if (el.id === 'zkBase' || el.id === 'zkRate' || (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-payee') || el.classList.contains('zk-what')))) {
       zakatRefreshTotals(); return;
     }
     if (el.hasAttribute && el.hasAttribute('data-box')) {
@@ -1624,7 +1626,7 @@
     }
     if (el.id === 'noteBody' || el.id === 'noteTitle') { noteChanged(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { autosaveSlot(el.getAttribute('data-slot')); return; }
-    if (el.classList && el.classList.contains('zk-amt')) { autosaveZakat(el.getAttribute('data-id')); return; }
+    if (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-what'))) { autosaveZakat(el.getAttribute('data-id')); return; }
     if (el.getAttribute('data-input') === 'q') {
       S.q = el.value;
       S.focusId = 'q';

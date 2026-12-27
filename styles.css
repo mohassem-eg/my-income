@@ -777,3 +777,8 @@ input.ml-amt{
   border-radius:999px;padding:3px 9px;margin-inline-start:6px}
 .st-chip.muted{color:var(--muted)}
 .src-card.open{display:block;margin:0}
+.zk-what{flex:0 0 96px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--line);
+  border-radius:12px;padding:10px 8px;color:var(--ink);font:inherit;font-size:12.5px}
+.zk-what::placeholder{color:#6C7480;font-weight:600}
+.zk-row .zk-payee{flex:1 1 auto}
+.zk-row .zk-amt{flex:0 0 84px}
