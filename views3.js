@@ -581,9 +581,13 @@
       '</div></div>';
   }
 
+  /* The button tells the truth: a source is pinned only when a pinned amount is
+     actually stored for it. The old server flag alone never shows as pinned,
+     because a flag with no amounts behind it was what made numbers repeat. */
   function isPinned(b, S) {
     var id = String(b.source.id);
-    return !!(b.source.pinned || (S.pins && S.pins[id]));
+    var tpl = S.pins && S.pins[id];
+    return !!(tpl && Object.keys(tpl).length);
   }
 
   function pinButtons(b, S) {
@@ -923,7 +927,7 @@
     (S.sources || []).forEach(function (s) {
       var id = String(s.id);
       if (!isPinned({ source: s }, S)) return;
-      var tpl = (S.pins && S.pins[id]) || C.pinTemplateFor(S.entries, S.sources, s, year, month);
+      var tpl = S.pins && S.pins[id];
       if (tpl && Object.keys(tpl).length) out[id] = tpl;
     });
     return out;

@@ -415,9 +415,25 @@
     'underground store (share)': 'المخزن + شقة الدور الأول (محمود)'
   };
 
+  /* A detail label he typed with a number in front («٩- سونار…», «9. …») loses the
+     number: the order he wrote it in is not part of the name. Obvious spelling is
+     tidied at the same time; anything else he wrote stays exactly as he wrote it. */
+  var DETAIL_SPELL = [
+    [/ثلى/g, 'ثلاثي'],
+    [/الابعاد/g, 'الأبعاد'],
+    [/ثلاثي\s*الابعاد/g, 'ثلاثي الأبعاد'],
+    [/ثلاثي\s+الأبعاد/g, 'ثلاثي الأبعاد']
+  ];
+  function cleanDetail(name) {
+    var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+    s = s.replace(/^[\(\[]?[0-9\u0660-\u0669]+[\)\]]?\s*[-–.:)]\s*/, '');
+    DETAIL_SPELL.forEach(function (p) { s = s.replace(p[0], p[1]); });
+    return s.trim();
+  }
+
   /* One spelling per line: trims, unifies dashes, and applies the alias map. */
   function canonDetail(name) {
-    var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+    var s = cleanDetail(name);
     if (!s) return '';
     var key = s.toLowerCase().replace(/[—–]/g, '-');
     var hit = DETAIL_ALIASES[key] || DETAIL_ALIASES[key.replace('-', '–')];
@@ -1059,6 +1075,7 @@
     pinTemplateFor: pinTemplateFor,
     pinKey: pinKey,
     canonDetail: canonDetail,
+    cleanDetail: cleanDetail,
     displayName: displayName,
     zakatSummary: zakatSummary,
     EXPENSE_FIXED: EXPENSE_FIXED,

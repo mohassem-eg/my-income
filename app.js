@@ -4,11 +4,32 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.6.1';
+  var APP_VERSION = '2.7.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
   function pinStoreKey() { return 'mi.pins.' + ((S.user && S.user.id) || 'anon'); }
+  /* A `pinned` flag left on the server by an earlier build (with no amounts
+     behind it) used to make every number in that source repeat into the next
+     month. One pass clears those flags; a real pin keeps its own flag. */
+  function reconcilePins() {
+    if (!S.user || !S.sources || !S.sources.length) return;
+    var flag = 'mi.pins.clean.v1.' + S.user.id;
+    if (localStorage.getItem(flag)) return;
+    var stale = (S.sources || []).filter(function (s) {
+      var tpl = (S.pins || {})[String(s.id)];
+      return s.pinned && !(tpl && Object.keys(tpl).length);
+    });
+    if (!stale.length) { localStorage.setItem(flag, '1'); return; }
+    S.sources = S.sources.map(function (s) {
+      return stale.some(function (x) { return String(x.id) === String(s.id); })
+        ? Object.assign({}, s, { pinned: false }) : s;
+    });
+    Promise.all(stale.map(function (s) {
+      return DB.updateSource(s.id, { pinned: false }).catch(function () {});
+    })).then(function () { localStorage.setItem(flag, '1'); });
+  }
+
   function loadPins() {
     try { S.pins = JSON.parse(localStorage.getItem(pinStoreKey()) || '{}') || {}; }
     catch (e) { S.pins = {}; }
@@ -310,6 +331,7 @@
     loadNotes();
     loadExpenseItems();
     loadPins();
+    reconcilePins();
     var same = S.user && S.user.id === user.id;
     S.user = user;
     S.email = user.email || '';
@@ -909,7 +931,8 @@
     S.pins = S.pins || {};
     var src = (S.sources || []).filter(function (s) { return String(s.id) === id; })[0];
     if (!src) return;
-    var on = !!(src.pinned || S.pins[id]);
+    var stored = S.pins[id];
+    var on = !!(stored && Object.keys(stored).length);
 
     if (on) {
       delete S.pins[id];
