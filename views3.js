@@ -827,6 +827,18 @@
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>مصاريف الشهر</span></div>' +
       fixed.map(line).join('') +
+      '<div class="ex-sums">' +
+      '<div class="ex-sum"><span>إجمالي المصاريف الأساسية</span>' +
+      (board.basic.has
+        ? '<b id="exBasicTotal">' + fmt(board.basic.total) + ' <span class="cur">ج.م</span></b>'
+        : '<b id="exBasicTotal" class="empty">لا توجد بيانات</b>') +
+      '</div>' +
+      '<div class="ex-sum"><span>إجمالي المصاريف الأخرى</span>' +
+      (board.other.has
+        ? '<b id="exOtherTotal">' + fmt(board.other.total) + ' <span class="cur">ج.م</span></b>'
+        : '<b id="exOtherTotal" class="empty">لا توجد بيانات</b>') +
+      '</div>' +
+      '</div>' +
       '</div>' +
 
       '<div class="card" style="margin-top:12px">' +
@@ -837,7 +849,9 @@
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>' + C.monthName(month) + ' ' + year + '</span></div>' +
       '<div class="kv"><span>دخل الشهر</span><span>' + (monthIncome.income === null ? 'لا توجد بيانات' : fmt(monthIncome.income) + ' ج.م') + '</span></div>' +
-      '<div class="kv"><span>مصاريف الشهر</span><span>' + (monthHasFigures ? fmt(C.round2(board.total)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<div class="kv"><span>مصاريف أساسية</span><span>' + (board.basic.has ? fmt(board.basic.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<div class="kv"><span>مصاريف أخرى</span><span>' + (board.other.has ? fmt(board.other.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<div class="kv"><span>إجمالي مصاريف الشهر</span><span>' + (monthHasFigures ? fmt(C.round2(board.total)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
       '<div class="kv total"><span>اللي حوشته في الشهر</span><span>' + (savedMonth === null ? 'لا توجد بيانات' : fmt(savedMonth) + ' ج.م') + '</span></div>' +
       '<div class="divider"></div>' +
       '<div class="section-title"><span>السنة ' + year + '</span></div>' +

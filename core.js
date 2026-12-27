@@ -1065,7 +1065,22 @@
     });
 
     var total = lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
-    return { year: +year, month: +month, lines: lines, total: round2(total) };
+
+    /* The basic lines add up on their own: the fixed list plus whatever he moved
+       up from مصاريف أخرى. The four free slots stay out of this figure. A month
+       where none of them carries a number has no figure at all, not zero. */
+    var basic = lines.filter(function (l) { return l.fixed || l.pinned; });
+    var basicWithFigures = basic.filter(function (l) { return l.amount !== null && l.amount !== undefined; });
+    var basicTotal = basicWithFigures.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+
+    /* and the four free slots add up the same way, as مصاريف أخرى */
+    var other = lines.filter(function (l) { return l.free; });
+    var otherWithFigures = other.filter(function (l) { return l.amount !== null && l.amount !== undefined; });
+    var otherTotal = otherWithFigures.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+
+    return { year: +year, month: +month, lines: lines, total: round2(total),
+      basic: { total: round2(basicTotal), has: basicWithFigures.length > 0, count: basicWithFigures.length },
+      other: { total: round2(otherTotal), has: otherWithFigures.length > 0, count: otherWithFigures.length } };
   }
 
   function sortSources(list) {
