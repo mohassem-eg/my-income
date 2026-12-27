@@ -655,6 +655,21 @@
     return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
   }
 
+  /* Every year picker in the app offers this same range — 2019 up to five years
+     past today — plus any year that already has data, so he can reach a year
+     before it has entries and a year he imported from long ago. The end moves
+     on its own each January; nothing is hardcoded. */
+  var YEAR_MIN = 2019;
+  function yearMax() { return new Date().getFullYear() + 5; }
+  function yearOptions(entries, selected) {
+    var set = {};
+    var top = yearMax();
+    for (var y = YEAR_MIN; y <= top; y++) set[y] = true;
+    yearsWithData(entries).forEach(function (v) { set[v] = true; });
+    if (selected) set[+selected] = true;
+    return Object.keys(set).map(Number).sort(function (a, b) { return b - a; });
+  }
+
   function monthLog(entries, sources, marks, year) {
     var months = monthlyTotals(entries, year);
     var markMap = {};
@@ -1032,6 +1047,9 @@
     stackData: stackData,
     filterEntries: filterEntries,
     yearsWithData: yearsWithData,
+    yearOptions: yearOptions,
+    YEAR_MIN: YEAR_MIN,
+    yearMax: yearMax,
     monthLog: monthLog,
     SHEET_LINES: SHEET_LINES,
     linesForSource: linesForSource,

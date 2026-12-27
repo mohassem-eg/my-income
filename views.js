@@ -72,9 +72,7 @@
     if (!S.entries.length && !S.marks.length) return firstRun(S);
 
     var st = C.stats(S.entries, S.year);
-    var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.year) === -1) years.push(S.year);
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, S.year);
 
     var monthTotals = st.months;
     var sel = monthTotals[S.month - 1] || { total: null, count: 0 };
@@ -314,9 +312,7 @@
 
   /* ============================ months log ============================ */
   function months(S) {
-    var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.year) === -1) years.push(S.year);
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, S.year);
 
     var log = C.monthLog(S.entries, S.sources, S.marks, S.year).slice().reverse();
     var q = (S.q || '').trim();

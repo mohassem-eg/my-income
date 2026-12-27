@@ -162,13 +162,7 @@
         '</div>';
     }).join('');
 
-    var years = C.yearsWithData(S.entries);
-    /* the year he is posting to, this calendar year and the next one are always
-       offered, so a new year is reachable before it has any data */
-    [my, new Date().getFullYear(), new Date().getFullYear() + 1].forEach(function (y) {
-      if (years.indexOf(y) === -1) years.push(y);
-    });
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, my);
     return '<section class="section fade-up">' +
       V.printBar('مصادر الدخل', C.monthName(mm) + ' ' + my) +
       '<div class="section-title"><span>مصادر الدخل</span><span class="tiny muted">' + S.sources.length + ' مصدر</span></div>' +
@@ -326,9 +320,7 @@
 
   /* ============================ export ============================ */
   function exportView(S) {
-    var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.year) === -1) years.push(S.year);
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, S.year);
     var scope = S.exportScope || 'year';
 
     return '<section class="section fade-up">' +
@@ -401,8 +393,7 @@
   }
 
   function marksManager(S) {
-    var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.year) === -1) years.push(S.year);
+    var years = C.yearOptions(S.entries, S.year);
     var marked = (S.marks || []).slice().sort(function (a, b) {
       if (+b.year !== +a.year) return +b.year - +a.year;
       return +b.month - +a.month;

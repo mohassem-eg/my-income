@@ -49,9 +49,7 @@
   /* ============================================================ home */
   function home(S) {
     var st = C.stats(S.entries, S.year);
-    var years = C.yearsWithData(S.entries);
-    if (years.indexOf(S.year) === -1) years.push(S.year);
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, S.year);
     var idx = years.indexOf(S.year);
     var prevYear = years[idx + 1];
     var nextYear = idx > 0 ? years[idx - 1] : null;
@@ -600,11 +598,7 @@
   function monthSheet(S) {
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
     var values = S.sheetValues || {};
-    var years = C.yearsWithData(S.entries);
-    [S.sheetYear, new Date().getFullYear(), new Date().getFullYear() + 1].forEach(function (y) {
-      if (years.indexOf(y) === -1) years.push(y);
-    });
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, S.sheetYear);
 
     var carriedCount = sheet.blocks.reduce(function (n, b) {
       return n + b.lines.filter(function (l) { return l.carried; }).length;
@@ -764,9 +758,7 @@
     var year = S.expYear || new Date().getFullYear();
     var month = S.expMonth || new Date().getMonth() + 1;
     var board = C.expenseBoard(st.items, year, month);
-    var years = C.yearsWithData(S.entries).filter(function (y) { return y >= 2000; });
-    if (years.indexOf(year) === -1) years.push(year);
-    years.sort(function (a, b) { return b - a; });
+    var years = C.yearOptions(S.entries, year);
 
     /* income side, read only */
     var monthIncome = C.monthSummary(S.entries, S.expenses, year, month);

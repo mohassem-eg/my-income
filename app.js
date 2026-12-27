@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.5.1';
+  var APP_VERSION = '2.6.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1530,9 +1530,7 @@
       case 'add-box': addSheetBox(d.key); break;
       case 'report-tab': S.reportTab = d.tab; render(); break;
       case 'step-year': {
-        var ys = C.yearsWithData(S.entries);
-        if (ys.indexOf(S.year) === -1) ys.push(S.year);
-        ys.sort(function (x, y2) { return y2 - x; });
+        var ys = C.yearOptions(S.entries, S.year);
         var at = ys.indexOf(S.year) + (+d.dir > 0 ? -1 : 1);
         if (at >= 0 && at < ys.length) { S.year = ys[at]; render(); }
         break;
