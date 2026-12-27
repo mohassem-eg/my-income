@@ -267,8 +267,20 @@
       '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
-      '<button class="btn block ghost" data-action="drive-backup" type="button" style="margin-top:10px">اعمل نسخة دلوقتي</button>' +
-      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة بإيدك، الزرار تحت في «البيانات».</div>' +
+      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:10px">افصل Drive</button>';
+  }
+
+  /* the copy he presses himself, next to the Drive state one card above */
+  function manualSaveBlock() {
+    var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
+    var sub = st.connected
+      ? 'نسخة فورية من كل بياناتك على Drive — غير النسخة التلقائية اللي بتتحفظ لوحدها.'
+      : 'لسه مش مربوط بـ Drive. الزرار هيفتح تسجيل Google الأول.';
+    return '<button class="btn block primary" data-action="drive-backup" type="button"' +
+      (st.busy ? ' disabled' : '') + '>' +
+      (st.busy ? 'بينسخ دلوقتي…' : 'احفظ الآن على Google Drive') + '</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">' + sub + '</div>';
   }
 
   function settings(S) {
@@ -295,6 +307,8 @@
       '<section class="section fade-up d1">' +
       '<div class="card">' +
       '<div class="section-title"><span>البيانات</span></div>' +
+      manualSaveBlock() +
+      '<div class="divider"></div>' +
       '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
       '<button class="btn block primary" data-action="backup-export" type="button" style="margin-top:8px">تصدير نسخة (JSON)</button>' +

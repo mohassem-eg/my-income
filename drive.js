@@ -39,7 +39,7 @@ var Drive = (function () {
     return !!(CFG.GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.oauth2);
   }
 
-  function requestToken(interactive) {
+  function requestToken(interactive, gentle) {
     return new Promise(function (resolve, reject) {
       if (!available()) { reject(new Error('google_sign_in_not_loaded')); return; }
       if (token && token.exp > Date.now() + 60000) { resolve(token.value); return; }
@@ -66,7 +66,7 @@ var Drive = (function () {
           }
         });
       } catch (e) { reject(e); return; }
-      try { client.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
+      try { client.requestAccessToken({ prompt: (interactive && !gentle) ? 'consent' : '' }); }
       catch (e) { settled = true; reject(e); return; }
       setTimeout(function () {
         if (settled) return;
@@ -120,22 +120,33 @@ var Drive = (function () {
   }
 
   function backup(reason) {
-    if (!state.connected || busy || !app) return Promise.resolve(false);
+    var manual = reason === 'manual';
+    var out = { ok: false, name: null, at: null, error: null };
+    if (busy) { out.error = 'فيه نسخة شغالة دلوقتي، استنى ثانية'; return Promise.resolve(out); }
+    if (!state.connected) { out.error = 'لسه مش مربوط بـ Google Drive'; return Promise.resolve(out); }
+    if (!app) { out.error = 'التطبيق لسه بيقوم'; return Promise.resolve(out); }
+    /* the copy he pressed for already carries everything the timer was waiting
+       for, so the automatic one it would have made is not needed */
+    if (manual) clearTimeout(timer);
     busy = true;
     emit();
     var tk;
-    return requestToken(false)
+    return requestToken(manual, true)
       .then(function (t) { tk = t; return app.backupPayload(); })
       .then(function (data) {
         var name = 'my-income-backup-' + stamp() + '.json';
+        out.name = name;
         return upload(tk, name, JSON.stringify(data, null, 1));
       })
       .then(function (file) {
         state.lastAt = new Date().toISOString();
-        state.lastName = (file && file.name) || null;
+        state.lastName = (file && file.name) || out.name;
         state.lastError = null;
         store();
-        return prune(tk).then(function () { return true; });
+        out.ok = true;
+        out.name = state.lastName;
+        out.at = state.lastAt;
+        return prune(tk);
       })
       .catch(function (err) {
         var msg = String((err && err.message) || err);
@@ -147,12 +158,13 @@ var Drive = (function () {
           ? 'محتاج تدوس «اربط Google Drive» مرة تانية عشان النسخة الجديدة تكمل. بياناتك على السيرفر زي ما هي.'
           : msg.slice(0, 160);
         store();
-        return false;
+        out.ok = false;
+        out.error = state.lastError;
       })
-      .then(function (ok) {
+      .then(function () {
         busy = false;
         emit();
-        return ok;
+        return out;
       });
   }
 

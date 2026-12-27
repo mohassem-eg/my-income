@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.3';
+  var APP_VERSION = '2.10.4';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1781,13 +1781,25 @@
           render();
         });
         break;
-      case 'drive-backup':
+      case 'drive-backup': {
+        /* the one he presses: a copy right now, not the automatic one */
+        if (!window.Drive) { U.toast('النسخة على Drive مش متاحة في النسخة دي', 'bad'); break; }
+        if (!Drive.status().connected) {
+          U.toast('اربط Google Drive الأول');
+          Drive.connect().catch(function () { U.toast('مقدرتش أفتح تسجيل Google', 'bad'); });
+          break;
+        }
         U.toast('بنسخ على Drive…');
-        Drive.backupNow().then(function (ok) {
-          U.toast(ok ? 'النسخة اتحفظت على Drive' : 'النسخة ما اتحفظتش دلوقتي', ok ? 'good' : 'bad');
+        Drive.backupNow().then(function (r) {
+          if (r && r.ok) {
+            U.toast('اتحفظت: ' + (r.name || 'نسخة') + ' — ' + U.clock(r.at), 'good');
+          } else {
+            U.toast((r && r.error) || 'النسخة ما اتحفظتش دلوقتي', 'bad');
+          }
           render();
         });
         break;
+      }
       case 'drive-disconnect': Drive.disconnect(); render(); break;
       case 'print': window.print(); break;
       case 'backup-download': backupDownload(); break;
