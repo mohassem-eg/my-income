@@ -381,6 +381,14 @@
       return 'المصدر ده مش تابع لحسابك. اختار مصدر من عندك.';
     }
     if (low.indexOf('duplicate key') !== -1) return 'الاسم ده موجود بالفعل.';
+    /* PostgREST says «schema cache» for a missing column too, which used to be
+       reported as «the tables are not created» — wrong and confusing. Name the
+       column instead, so the fix is obvious. */
+    var missCol = /could not find the '([a-z0-9_]+)' column of '([a-z0-9_]+)'/i.exec(String((err && err.message) || ''));
+    if (missCol) {
+      return 'فيه خانة لسه مش متعملة في قاعدة البيانات: ' + missCol[1] + ' في جدول ' + missCol[2] +
+        '. محتاج تشغّل آخر بلوك SQL وصلك مني مرة واحدة.';
+    }
     if (low.indexOf('could not find the table') !== -1 || low.indexOf('pgrst205') !== -1 ||
       low.indexOf('schema cache') !== -1) {
       return 'جداول التطبيق لسه مش متعملة في Supabase. محتاج تشغّل ملف schema.sql مرة واحدة من SQL Editor.';
