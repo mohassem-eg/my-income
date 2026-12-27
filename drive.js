@@ -1,0 +1,212 @@
+/* My Income — automatic backup to his own Google Drive.
+   One dated JSON file in his Drive after a change (debounced), keeping the last
+   few. Supabase stays the source of truth: if Drive fails, the app says so
+   quietly and keeps working. Nothing here ever blocks a save. */
+var Drive = (function () {
+  var CFG = window.MY_INCOME_CONFIG || {};
+  var KEY = 'mi.drive.v1';
+  var KEEP = 5;
+  var state = load();
+  var token = null;      /* { value, exp } — in memory only, never stored */
+  var timer = null;
+  var busy = false;
+  var app = null;        /* { backupPayload, render, toast } supplied by app.js */
+  var listeners = [];
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function store() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function emit() {
+    listeners.forEach(function (f) { try { f(status()); } catch (e) {} });
+  }
+  function on(fn) { listeners.push(fn); }
+
+  function status() {
+    return {
+      connected: !!state.connected,
+      lastAt: state.lastAt || null,
+      lastName: state.lastName || null,
+      lastError: state.lastError || null,
+      busy: busy
+    };
+  }
+
+  function available() {
+    return !!(CFG.GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.oauth2);
+  }
+
+  function requestToken(interactive) {
+    return new Promise(function (resolve, reject) {
+      if (!available()) { reject(new Error('google_sign_in_not_loaded')); return; }
+      if (token && token.exp > Date.now() + 60000) { resolve(token.value); return; }
+      var settled = false;
+      var client;
+      try {
+        client = google.accounts.oauth2.initTokenClient({
+          client_id: CFG.GOOGLE_CLIENT_ID,
+          scope: CFG.DRIVE_SCOPE || 'https://www.googleapis.com/auth/drive.file',
+          callback: function (r) {
+            if (settled) return;
+            settled = true;
+            if (r && r.access_token) {
+              token = { value: r.access_token, exp: Date.now() + ((+r.expires_in || 3600) - 60) * 1000 };
+              resolve(token.value);
+            } else {
+              reject(new Error((r && r.error) || 'no_token'));
+            }
+          },
+          error_callback: function (e) {
+            if (settled) return;
+            settled = true;
+            reject(new Error((e && e.type) || 'sign_in_closed'));
+          }
+        });
+      } catch (e) { reject(e); return; }
+      try { client.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
+      catch (e) { settled = true; reject(e); return; }
+      setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error('sign_in_timeout'));
+      }, interactive ? 180000 : 9000);
+    });
+  }
+
+  function stamp() {
+    var d = new Date();
+    function p(n) { return ('0' + n).slice(-2); }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function check(res) {
+    if (res.ok) return res.json();
+    return res.text().then(function (t) {
+      throw new Error('drive_' + res.status + ': ' + String(t).slice(0, 160));
+    });
+  }
+
+  function upload(tk, name, json) {
+    var boundary = 'myincome' + Date.now().toString(36);
+    var meta = JSON.stringify({ name: name, mimeType: 'application/json' });
+    var body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta +
+      '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + json +
+      '\r\n--' + boundary + '--';
+    return fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body: body
+    }).then(check);
+  }
+
+  function prune(tk) {
+    var q = encodeURIComponent("name contains 'my-income-backup-' and trashed = false");
+    return fetch('https://www.googleapis.com/drive/v3/files?q=' + q +
+      '&orderBy=createdTime desc&pageSize=50&fields=files(id,name,createdTime)&spaces=drive', {
+      headers: { Authorization: 'Bearer ' + tk }
+    }).then(check).then(function (r) {
+      var files = (r && r.files) || [];
+      var extra = files.slice(KEEP);
+      return Promise.all(extra.map(function (f) {
+        return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id), {
+          method: 'DELETE', headers: { Authorization: 'Bearer ' + tk }
+        }).catch(function () {});
+      }));
+    }).catch(function () { /* keeping a few extra copies is harmless */ });
+  }
+
+  function backup(reason) {
+    if (!state.connected || busy || !app) return Promise.resolve(false);
+    busy = true;
+    emit();
+    var tk;
+    return requestToken(false)
+      .then(function (t) { tk = t; return app.backupPayload(); })
+      .then(function (data) {
+        var name = 'my-income-backup-' + stamp() + '.json';
+        return upload(tk, name, JSON.stringify(data, null, 1));
+      })
+      .then(function (file) {
+        state.lastAt = new Date().toISOString();
+        state.lastName = (file && file.name) || null;
+        state.lastError = null;
+        store();
+        return prune(tk).then(function () { return true; });
+      })
+      .catch(function (err) {
+        state.lastError = String((err && err.message) || err).slice(0, 160);
+        store();
+        return false;
+      })
+      .then(function (ok) {
+        busy = false;
+        emit();
+        return ok;
+      });
+  }
+
+  function schedule() {
+    if (!state.connected) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () { backup('auto'); }, 5000);
+  }
+
+  function connect() {
+    return requestToken(true).then(function () {
+      state.connected = true;
+      state.lastError = null;
+      store();
+      emit();
+      return backup('connect');
+    });
+  }
+
+  function disconnect() {
+    state = {};
+    token = null;
+    clearTimeout(timer);
+    store();
+    emit();
+  }
+
+  /* Every write in db.js schedules one debounced copy: no save path has to know
+     about Drive, and a failure can never block a save. */
+  function installHooks() {
+    if (!window.DB) return;
+    Object.keys(DB).forEach(function (n) {
+      if (!/^(add|save|update|delete|import|remove|set)/.test(n)) return;
+      var fn = DB[n];
+      if (typeof fn !== 'function' || fn._driveWrapped) return;
+      var wrapped = function () {
+        var out = fn.apply(DB, arguments);
+        if (out && typeof out.then === 'function') {
+          out.then(function () { schedule(); }, function () {});
+        } else {
+          schedule();
+        }
+        return out;
+      };
+      wrapped._driveWrapped = true;
+      DB[n] = wrapped;
+    });
+  }
+
+  function init(bridge) {
+    app = bridge || null;
+    installHooks();
+    return status();
+  }
+
+  return {
+    init: init,
+    on: on,
+    status: status,
+    available: available,
+    connect: connect,
+    disconnect: disconnect,
+    backupNow: function () { return backup('manual'); },
+    schedule: schedule
+  };
+})();

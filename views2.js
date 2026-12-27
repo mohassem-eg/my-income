@@ -256,6 +256,27 @@
   }
 
   /* ============================ settings ============================ */
+  function driveBlock() {
+    var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
+    if (!st.connected) {
+      return '<button class="btn block primary" data-action="drive-connect" type="button">اربط Google Drive</button>' +
+        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>';
+    }
+    var when = '';
+    if (st.lastAt) {
+      var d = new Date(st.lastAt);
+      when = 'آخر نسخة: ' + U.clock(d) + ' — <bdi dir="ltr">' + esc(st.lastName || '') + '</bdi>';
+    } else {
+      when = 'متصل — لسه مفيش نسخة اتحفظت.';
+    }
+    return '<div class="kv"><span>الحالة</span><span>متصل</span></div>' +
+      '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
+      (st.lastError ? '<div class="notice warn" style="margin-top:8px">آخر محاولة ما نجحتش (' + esc(st.lastError) + '). البيانات على السيرفر زي ما هي، والنسخة هتتحاول تاني لوحدها.</div>' : '') +
+      (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
+      '<button class="btn block ghost" data-action="drive-backup" type="button" style="margin-top:10px">اعمل نسخة دلوقتي</button>' +
+      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
+  }
+
   function settings(S) {
     var totalEntries = S.entries.length;
     return '<section class="section fade-up">' +
@@ -269,6 +290,12 @@
       '<div class="kv"><span>آخر مزامنة</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
       '<div class="kv"><span>السجلات</span><span>' + totalEntries + '</span></div>' +
       '<div class="kv"><span>المصادر</span><span>' + S.sources.length + '</span></div>' +
+      '</div></section>' +
+
+      '<section class="section fade-up d1">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>نسخة تلقائية على Google Drive</span></div>' +
+      driveBlock() +
       '</div></section>' +
 
       '<section class="section fade-up d1">' +

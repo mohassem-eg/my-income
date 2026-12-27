@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.4.0';
+  var APP_VERSION = '2.5.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -774,15 +774,14 @@
   var BACKUP_TABLES = ['income_sources', 'source_details', 'income_entries', 'month_marks',
     'month_expenses', 'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
 
-  function backupExport() {
-    if (!online()) { U.toast('محتاج إنترنت عشان تجيب النسخة.', 'bad'); return; }
-    U.toast('بجهّز النسخة…');
-    Promise.all([
+  /* one payload builder for the manual file and the Drive copy */
+  function backupPayload() {
+    return Promise.all([
       DB.load(), DB.loadZakat(), DB.loadNotes(), DB.loadExpenseItems()
     ]).then(function (r) {
       var all = r[0] || {};
       var z = r[1] || {};
-      var data = {
+      return {
         app: 'my-income',
         exported_at: new Date().toISOString(),
         tables: {
@@ -798,6 +797,13 @@
           notes: (r[2] && r[2].notes) || []
         }
       };
+    });
+  }
+
+  function backupExport() {
+    if (!online()) { U.toast('محتاج إنترنت عشان تجيب النسخة.', 'bad'); return; }
+    U.toast('بجهّز النسخة…');
+    backupPayload().then(function (data) {
       var name = 'my-income-backup-' + C.todayISO() + '.json';
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       S.backupFile = { blob: blob, name: name };
@@ -1671,6 +1677,24 @@
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'pin-line': pinLine(d.source, d.label); break;
       case 'backup-export': backupExport(); break;
+      case 'drive-connect':
+        U.toast('بفتح تسجيل Google…');
+        Drive.connect().then(function (ok) {
+          U.toast(ok ? 'اتصل — والنسخة اتحفظت على Drive' : 'اتصل، بس النسخة ما اتحفظتش دلوقتي', ok ? 'good' : 'bad');
+          render();
+        }).catch(function () {
+          U.toast('مقدرتش أكمّل تسجيل Google', 'bad');
+          render();
+        });
+        break;
+      case 'drive-backup':
+        U.toast('بنسخ على Drive…');
+        Drive.backupNow().then(function (ok) {
+          U.toast(ok ? 'النسخة اتحفظت على Drive' : 'النسخة ما اتحفظتش دلوقتي', ok ? 'good' : 'bad');
+          render();
+        });
+        break;
+      case 'drive-disconnect': Drive.disconnect(); render(); break;
       case 'print': window.print(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;
@@ -1792,5 +1816,13 @@
   });
 
   /* ------------------------------------------------------------------ start */
+  /* the automatic Drive copy rides on db.js writes; a failure there never
+     touches a save, it only shows a quiet line in الإعدادات */
+  if (window.Drive) {
+    Drive.init({ backupPayload: backupPayload });
+    Drive.on(function () {
+      if (S.view === 'settings') render();
+    });
+  }
   boot();
 })();
