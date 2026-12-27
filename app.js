@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.9.1';
+  var APP_VERSION = '2.10.1';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -822,27 +822,80 @@
     });
   }
 
+  /* The phone keeps its own copy of what it last synced. This turns that copy
+     into the same backup file, with no server at all — and it says in the file
+     itself what it could not include, so it never looks complete when it is not. */
+  var LOCAL_TABLES = ['income_sources', 'source_details', 'income_entries', 'month_marks', 'month_expenses'];
+  var SERVER_ONLY_TABLES = ['zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
+
+  function cachedBackupPayload() {
+    var d = readCache() || {};
+    var tables = {};
+    LOCAL_TABLES.forEach(function (t) { tables[t] = []; });
+    SERVER_ONLY_TABLES.forEach(function (t) { tables[t] = []; });
+    tables.income_sources = d.sources || [];
+    tables.source_details = d.details || [];
+    tables.income_entries = d.entries || [];
+    tables.month_marks = d.marks || [];
+    tables.month_expenses = d.expenses || [];
+    return {
+      app: 'my-income',
+      exported_at: new Date().toISOString(),
+      source: 'phone',
+      incomplete: true,
+      missing_sections: SERVER_ONLY_TABLES.slice(),
+      note: 'نسخة من الموبايل بدون سيرفر. فيها الشهور والمصادر والتفاصيل والعلامات والمصاريف. ' +
+        'مش فيها الزكاة ولا ملاحظاتي ولا بنود مصاريفي، لأن دي مش متخزنة على الموبايل.',
+      tables: tables
+    };
+  }
+
+  function backupRowCount(data) {
+    return Object.keys(data.tables || {}).reduce(function (n, t) {
+      return n + (data.tables[t] || []).length;
+    }, 0);
+  }
+
+  function showBackupSheet(data, fromPhone) {
+    var name = 'my-income-backup-' + C.todayISO() + (fromPhone ? '-phone' : '') + '.json';
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    S.backupFile = { blob: blob, name: name };
+    var canShare = false;
+    try {
+      canShare = !!(navigator.canShare && navigator.share &&
+        navigator.canShare({ files: [new File([blob], name, { type: 'application/json' })] }));
+    } catch (e) { canShare = false; }
+    U.openSheet('النسخة جاهزة',
+      (fromPhone
+        ? '<div class="notice warn">السيرفر مش متاح، فالنسخة دي من نسخة الموبايل: فيها ' + backupRowCount(data) +
+          ' سجل — الشهور والمصادر والتفاصيل والعلامات والمصاريف.<br><br>الناقص: الزكاة، ملاحظاتي، وبنود مصاريفي ' +
+          '(مش متخزنة على الموبايل). الملف نفسه مكتوب فيه الناقص ده كمان.</div>'
+        : '<div class="notice">فيها ' + backupRowCount(data) + ' سجل من كل الجداول.</div>') +
+      '<div class="tiny muted" style="margin-bottom:10px">باسم <bdi dir="ltr">' + U.esc(name) + '</bdi></div>' +
+      '<button class="btn primary block" data-action="backup-download" type="button">نزّل الملف</button>' +
+      (canShare ? '<button class="btn ghost block" data-action="backup-share" type="button">شارك الملف</button>' : '') +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">إغلاق</button>');
+  }
+
   function backupExport() {
-    if (!online()) { U.toast('محتاج إنترنت عشان تجيب النسخة.', 'bad'); return; }
     U.toast('بجهّز النسخة…');
     backupPayload().then(function (data) {
-      var name = 'my-income-backup-' + C.todayISO() + '.json';
-      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      S.backupFile = { blob: blob, name: name };
-      var canShare = false;
-      try {
-        canShare = !!(navigator.canShare && navigator.share &&
-          navigator.canShare({ files: [new File([blob], name, { type: 'application/json' })] }));
-      } catch (e) { canShare = false; }
-      U.openSheet('النسخة جاهزة',
-        '<div class="notice">فيها ' + (Object.keys(data.tables).reduce(function (n, t) {
-          return n + (data.tables[t] || []).length;
-        }, 0)) + ' سجل من كل الجداول، باسم <bdi dir="ltr">' + U.esc(name) + '</bdi>.<br><br>' +
-        'نزّلها على الموبايل تحتفظ بيها، أو ابعتها لنفسك على تابليت أو موبايل تاني.</div>' +
-        '<button class="btn primary block" data-action="backup-download" type="button">نزّل الملف</button>' +
-        (canShare ? '<button class="btn ghost block" data-action="backup-share" type="button">شارك الملف</button>' : '') +
-        '<button class="btn ghost block" data-action="close-sheet" type="button">إغلاق</button>');
-    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+      showBackupSheet(data, false);
+    }).catch(function () {
+      var local = cachedBackupPayload();
+      if (!backupRowCount(local)) {
+        U.toast('مفيش نسخة على الموبايل، والسيرفر مش متاح.', 'bad');
+        return;
+      }
+      showBackupSheet(local, true);
+    });
+  }
+
+  /* The same file, taken from the phone on purpose — works with no connection. */
+  function backupExportLocal() {
+    var local = cachedBackupPayload();
+    if (!backupRowCount(local)) { U.toast('مفيش حاجة متخزنة على الموبايل لسه.', 'bad'); return; }
+    showBackupSheet(local, true);
   }
 
   function backupDownload() {
@@ -1698,6 +1751,7 @@
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'pin-line': pinLine(d.source, d.label); break;
       case 'backup-export': backupExport(); break;
+      case 'backup-export-local': backupExportLocal(); break;
       case 'drive-connect':
         /* the page goes to Google and comes back; drive.js picks the token up
            from the address bar and takes the first copy */

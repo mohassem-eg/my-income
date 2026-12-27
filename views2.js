@@ -298,6 +298,8 @@
       '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
       '<button class="btn block primary" data-action="backup-export" type="button" style="margin-top:8px">تصدير نسخة (JSON)</button>' +
+      '<button class="btn block ghost" data-action="backup-export-local" type="button" style="margin-top:8px">نسخة من الموبايل (بتشتغل من غير سيرفر)</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">لو السيرفر واقف أو النت مقطوع، الزرار اللي فوق بيجيب اللي متخزن على الموبايل لوحده، والملف بيقول جواه إيه اللي مش موجود فيه.</div>' +
       '<button class="btn block ghost" data-action="backup-import" type="button" style="margin-top:8px">استرجاع من نسخة</button>' +
       '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
       '<div class="tiny muted" style="margin-top:8px">النسخة فيها كل حاجة: الشهور والمصادر والتفاصيل والمصاريف والزكاة والملاحظات. تقدر تنزّلها أو تبعتها لنفسك، وترجّعها على أي جهاز من «استرجاع من نسخة».</div>' +
