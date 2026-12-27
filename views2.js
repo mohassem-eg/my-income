@@ -124,8 +124,19 @@
         '<div class="src-share" data-share-for="' + esc(s.id) + '">' +
         (monthTotal && monthIncome ? pctOf(monthTotal, monthIncome) + '٪ من دخل ' + C.monthName(mm) : '') + '</div>' +
         '</div>' : '';
-      return '<div class="src-card">' +
-        '<div class="row between">' +
+      var open = String(S.openSource || '') === String(s.id);
+      var chipCount = mine.length;
+      var shareTxt = (monthTotal && monthIncome) ? pctOf(monthTotal, monthIncome) + '٪' : '';
+      var tile = '<button class="src-tile' + (open ? ' open' : '') + '" data-action="src-toggle" data-id="' + esc(s.id) + '" type="button">' +
+        '<span class="st-bar" style="background:' + esc(s.color) + '"></span>' +
+        '<span class="st-name">' + esc(C.displayName(s.name)) + '</span>' +
+        '<span class="st-amt">' + (monthTotal ? fmt(monthTotal) : '—') + '</span>' +
+        '<span class="st-sub">' + C.monthName(mm) + (shareTxt ? ' · ' + shareTxt : '') + '</span>' +
+        (chipCount ? '<span class="st-chip">' + chipCount + ' تفصيل</span>' : '<span class="st-chip muted">بدون تفاصيل</span>') +
+        '</button>';
+      if (!open) return tile;
+      return '<div class="src-card open">' + tile +
+        '<div class="row between" style="margin-top:10px">' +
         '<div class="row" style="gap:9px;min-width:0">' +
         '<span class="swatch" style="width:12px;height:12px;border-radius:4px;background:' + esc(s.color) + '"></span>' +
         '<div style="min-width:0">' +
@@ -166,7 +177,7 @@
       '<select data-input="src-year" style="flex:1">' +
       years.map(function (y) { return '<option value="' + y + '"' + (y === my ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
       '</select></div></div>' +
-      '<div class="card">' + rows + '</div>' +
+      '<div class="src-grid">' + rows + '</div>' +
       '<div class="card grand-total" style="margin-top:12px">' +
       '<div class="row between"><span>إجمالي ' + C.monthName(mm) + ' ' + my + '</span>' +
       '<b id="srcGrand">' + (monthIncome ? fmt(monthIncome) : '—') + ' ج.م</b></div></div>' +

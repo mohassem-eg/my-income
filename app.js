@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '1.9.1';
+  var APP_VERSION = '2.0.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1535,6 +1535,7 @@
       case 'exp-promote': promoteExpenseSlot(d.slot); break;
       case 'exp-remove': removeFixedSlot(d.slot, d.label); break;
       case 'pin-line': pinLine(d.source, d.label); break;
+      case 'src-toggle': S.openSource = (String(S.openSource || '') === String(d.id)) ? null : d.id; render(); break;
       case 'confirm-remove-fixed': doRemoveFixedSlot(d.slot); break;
       case 'exp-unpin': unpinExpenseSlot(d.slot); break;
       case 'pin-capture': capturePin(d.source); break;
