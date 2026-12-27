@@ -495,7 +495,7 @@
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/>' },
       { view: 'expenses', cls: 't-pink', label: 'مصاريفي', value: fmt(ex.total), sub: C.monthName(S.monthView.month),
         icon: '<path d="M4 5h13a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2V5z"/><path d="M4 17h15"/>' },
-      { view: 'sources', cls: 't-blue', label: 'مصادر', value: String((S.sources || []).length), sub: 'مصدر',
+      { view: 'sources', cls: 't-blue', label: 'مصادر الدخل', value: String((S.sources || []).length), sub: 'مصدر',
         icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/>' },
       { view: 'reports', cls: 't-amber', label: 'التقارير', value: fmt(ys.income), sub: 'السنة ' + S.monthView.year,
         icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
