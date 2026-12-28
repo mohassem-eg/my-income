@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.11';
+  var APP_VERSION = '2.10.12';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -985,17 +985,32 @@
     }, Promise.resolve());
     chain.then(function () {
       S.backupPending = null;
-      return loadData(true).then(function () { loadZakat(); loadNotes(); loadExpenseItems(); })
-        .then(function () {
-          var bad = results.filter(function (r) { return r.error; });
-          if (!bad.length) { U.toast('رجعت ' + total + ' سجل', 'good'); return; }
-          U.openSheet('الاسترجاع خلص',
-            '<div class="notice warn">اترجعت ' + total + ' سجل. الجداول دي ما اترجعتش كاملة:</div>' +
-            bad.map(function (r) {
-              return '<div class="kv"><span>' + U.esc(r.table) + '</span><span class="tiny muted">' + U.esc(r.error) + '</span></div>';
-            }).join('') +
-            '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
-        });
+      return Promise.all([
+        loadData(true),
+        loadZakat(),
+        loadNotes(),
+        loadExpenseItems()
+      ]).then(function () {
+        /* Every row in the file must be readable again afterwards. A table that
+           says it took the rows but does not show them is the failure that would
+           look like success, so the count is checked, not assumed. */
+        var check = verifyRestore(plan, results);
+        var bad = results.filter(function (r) { return r.error; });
+        if (!bad.length && check.ok) {
+          U.toast('رجعت ' + total + ' سجل — واتأكدت إنهم موجودين', 'good');
+          return;
+        }
+        U.openSheet('الاسترجاع خلص',
+          '<div class="notice warn">اترجعت ' + total + ' سجل. دي الأجزاء اللي محتاجة نظرة:</div>' +
+          bad.map(function (r) {
+            return '<div class="kv"><span>' + U.esc(r.table) + '</span><span class="tiny muted">' + U.esc(r.error) + '</span></div>';
+          }).join('') +
+          check.short.map(function (x) {
+            return '<div class="kv"><span>' + U.esc(x.table) + '</span><span class="tiny muted">في الملف ' +
+              x.expected + ' — وصل ' + x.actual + '</span></div>';
+          }).join('') +
+          '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+      });
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
@@ -1100,6 +1115,32 @@
           ? 'محتاج تربط Drive تاني عشان أقدر أجيب النسخة'
           : 'مش قادر أجيب النسخة: ' + DB.describe(err), 'bad');
     });
+  }
+
+  /* What each table should hold now that the file went in, against what the app
+     can actually read back. Rows that were already there only make the count
+     larger, so the test is "at least what the file had". */
+  function currentRows(table) {
+    var z = S.zakat || {};
+    var map = {
+      income_sources: S.sources, source_details: S.details, income_entries: S.entries,
+      month_marks: S.marks, month_expenses: S.expenses,
+      zakat_years: z.years, zakat_payments: z.payments, zakat_entries: z.entries,
+      expense_items: (S.expItems && S.expItems.items) || [],
+      notes: (S.notes && S.notes.notes) || []
+    };
+    return (map[table] || []).length;
+  }
+
+  function verifyRestore(plan, results) {
+    var short = [];
+    (plan.ops || []).forEach(function (op) {
+      var expected = (op.rows || []).length;
+      if (!expected) return;
+      var actual = currentRows(op.table);
+      if (actual < expected) short.push({ table: op.table, expected: expected, actual: actual });
+    });
+    return { ok: !short.length, short: short };
   }
 
   /* ------------------------------------------------------------------ pins */
