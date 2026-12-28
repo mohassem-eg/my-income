@@ -123,6 +123,14 @@ var Drive = (function () {
     }).catch(function () { /* keeping a few extra copies is harmless */ });
   }
 
+  /* Real content, not the six default sources a new account comes with. */
+  function hasAnything(data) {
+    var t = (data && data.tables) || {};
+    return ['income_entries', 'source_details', 'month_marks', 'month_expenses',
+      'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes']
+      .some(function (k) { return ((t[k] || []).length) > 0; });
+  }
+
   function backup(reason) {
     var manual = reason === 'manual';
     var out = { ok: false, name: null, at: null, error: null };
@@ -138,11 +146,17 @@ var Drive = (function () {
     return requestToken(manual, true)
       .then(function (t) { tk = t; return app.backupPayload(); })
       .then(function (data) {
+        /* An account with nothing in it yet must not push a copy: a new sign-in
+           seeds the six sources, and that alone would write an empty backup and
+           then prune one of his real ones to keep only the newest five. The
+           automatic copy waits until there is something worth saving. */
+        if (!manual && !hasAnything(data)) { out.skipped = true; return null; }
         var name = 'my-income-backup-' + stamp() + '.json';
         out.name = name;
         return upload(tk, name, JSON.stringify(data, null, 1));
       })
       .then(function (file) {
+        if (!file) return null;   /* skipped on purpose, nothing to record */
         state.lastAt = new Date().toISOString();
         state.lastName = (file && file.name) || out.name;
         state.lastSize = file && file.size ? +file.size : null;
