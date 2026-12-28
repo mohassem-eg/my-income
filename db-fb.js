@@ -3,8 +3,10 @@
    file does nothing at all and db.js (Supabase) stays in charge, so switching back
    is the same one word.
 
-   Layout: every row lives under the signed-in user's own document —
-     users/{uid}/income_entries/{id}
+   Layout: every row lives under this app's own corner, then the signed-in user —
+     apps/income/users/{uid}/income_entries/{id}
+   (the shared project also holds My Black List under apps/blacklist and the
+   pharma app under apps/pharma, so nothing can collide)
    and the Firestore rules allow a user to touch nothing outside their own uid.
    Row ids are the same uuid strings the app already uses, so a backup taken on
    Supabase restores here unchanged, and a backup taken here restores there.
@@ -17,6 +19,7 @@
   var CFG = root.MY_INCOME_CONFIG || {};
   if (CFG.BACKEND !== 'firebase') return;   /* Supabase keeps the app */
 
+  var APP = 'income';          /* this app's corner of the shared project */
   var SDK = '10.14.1';
   var FILES = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
   var app = null, db = null, auth = null;
@@ -54,7 +57,7 @@
   function mine(name) {
     var id = uid();
     if (!id) return Promise.reject(new Error('not_signed_in'));
-    return db.collection('users').doc(id).collection(name);
+    return db.collection('apps').doc(APP).collection('users').doc(id).collection(name);
   }
 
   function keyOf(table, row) {
