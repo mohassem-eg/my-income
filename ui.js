@@ -87,15 +87,64 @@
     };
   }
 
+  /* Every file this app writes for him goes through here, so he chooses where it
+     lands instead of it always dropping into Downloads:
+       1. the browser's own save dialog, when it has one (showSaveFilePicker) —
+          he picks the folder and the name;
+       2. otherwise the phone's share sheet, where he picks Drive, Files or
+          anywhere else (Chrome on Android has no save dialog);
+       3. and only if neither exists, the plain download, as before.
+     Answers { ok, how, name } so the caller can say what happened. */
+  function saveFile(filename, blob, mime, opts) {
+    opts = opts || {};
+    var type = mime || (blob && blob.type) || 'application/octet-stream';
+    var plain = String(type).split(';')[0];
+    var ext = '.' + (String(filename).split('.').pop() || 'dat');
+    function shareOrDownload() {
+      if (!opts.noShare && navigator.canShare && window.File) {
+        var file = new File([blob], filename, { type: plain });
+        if (navigator.canShare({ files: [file] })) {
+          return navigator.share({ files: [file], title: filename }).then(function () {
+            return { ok: true, how: 'share', name: filename };
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return { ok: false, how: 'cancel', name: filename };
+            return plainDownload();
+          });
+        }
+      }
+      return Promise.resolve(plainDownload());
+    }
+    function plainDownload() {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1200);
+      return { ok: true, how: 'download', name: filename };
+    }
+    if (!opts.noPicker && typeof window.showSaveFilePicker === 'function') {
+      var accept = {};
+      accept[plain] = [ext];
+      var types = [{ description: opts.label || filename, accept: accept }];
+      return window.showSaveFilePicker({ suggestedName: filename, types: types }).then(function (handle) {
+        return handle.createWritable().then(function (w) {
+          return w.write(blob).then(function () { return w.close(); });
+        }).then(function () {
+          return { ok: true, how: 'picker', name: handle.name || filename };
+        });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return { ok: false, how: 'cancel', name: filename };
+        return shareOrDownload();
+      });
+    }
+    return shareOrDownload();
+  }
+
   function download(filename, text, mime) {
     var blob = new Blob([text], { type: (mime || 'text/csv') + ';charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1200);
+    return saveFile(filename, blob, mime || 'text/csv', { label: filename });
   }
 
   function ago(iso) {
@@ -133,7 +182,7 @@
   }
 
   root.UI = {
-    esc: esc, fmt: fmt, money: money, toast: toast,
+    esc: esc, fmt: fmt, money: money, toast: toast, saveFile: saveFile,
     openSheet: openSheet, closeSheet: closeSheet, sheetOpen: sheetOpen,
     countUp: countUp, runCountUps: runCountUps,
     debounce: debounce, download: download, ago: ago, clock: clock, deltaBadge: deltaBadge

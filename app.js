@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.7';
+  var APP_VERSION = '2.10.8';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -911,15 +911,13 @@
   function backupDownload() {
     var f = S.backupFile;
     if (!f) return;
-    var url = URL.createObjectURL(f.blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = f.name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
-    U.closeSheet();
-    U.toast('النسخة نزلت — هتلاقيها في التنزيلات', 'good');
+    U.saveFile(f.name, f.blob, 'application/json', { label: 'نسخة My Income' }).then(function (r) {
+      if (!r || !r.ok) return;             /* he closed the dialog: nothing to say */
+      U.closeSheet();
+      U.toast(r.how === 'download'
+        ? 'النسخة نزلت — هتلاقيها في التنزيلات'
+        : 'النسخة اتحفظت: ' + (r.name || f.name), 'good');
+    }).catch(function () { U.toast('مقدرتش أحفظ الملف', 'bad'); });
   }
 
   function backupShare() {
@@ -1736,8 +1734,10 @@
     var csv = C.toCSV(S.entries, S.sources, filter, S.expenses);
     var rows = C.filterEntries(S.entries, S.sources, filter).length;
     if (!rows) { U.toast('مفيش سجلات في المدى ده.', 'bad'); return; }
-    U.download(C.csvFilename(scope, year, month), csv, 'text/csv');
-    U.toast('الملف نزل — فيه ' + rows + ' سجل. خليه في مكان خاص.', 'good');
+    U.download(C.csvFilename(scope, year, month), csv, 'text/csv').then(function (r) {
+      if (!r || !r.ok) return;
+      U.toast('اتحفظ الملف — فيه ' + rows + ' سجل. خليه في مكان خاص.', 'good');
+    });
   }
 
   /* ------------------------------------------------------------------ actions */
@@ -1890,8 +1890,9 @@
       case 'do-export': doExport(); break;
       case 'export-month': {
         var csv = C.toCSV(S.entries, S.sources, { year: +d.year, month: +d.month }, S.expenses);
-        U.download(C.csvFilename('month', +d.year, +d.month), csv, 'text/csv');
-        U.toast('نزل ملف الشهر. خليه في مكان خاص.', 'good');
+        U.download(C.csvFilename('month', +d.year, +d.month), csv, 'text/csv').then(function (r) {
+          if (r && r.ok) U.toast('اتحفظ ملف الشهر. خليه في مكان خاص.', 'good');
+        });
         break;
       }
       case 'toggle-pin': togglePin(d.source); break;
