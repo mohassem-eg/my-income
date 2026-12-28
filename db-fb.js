@@ -41,7 +41,7 @@
 
   function loadSdk() {
     if (root.firebase && root.firebase.initializeApp) return Promise.resolve(root.firebase);
-    var base = 'vendor/firebase/';
+    var base = CFG.FIREBASE_SDK_BASE || 'vendor/firebase/';
     return FILES.reduce(function (chain, f) {
       return chain.then(function () { return loadScript(base + f); });
     }, Promise.resolve()).then(function () { return root.firebase; });
