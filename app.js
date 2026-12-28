@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.16';
+  var APP_VERSION = '2.10.17';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1473,7 +1473,7 @@
     p.then(function (res) {
       S.authBusy = false;
       if (res && res.needsConfirm) {
-        S.authError = 'اتعمل حساب، لكن Supabase بيطلب تأكيد الإيميل. افتح الرسالة اللي وصلت على ' + email + ' ودوس التأكيد، وبعدها سجّل الدخول.';
+        S.authError = 'اتعمل حساب، لكن لازم تأكد الإيميل الأول. افتح الرسالة اللي وصلت على ' + email + ' ودوس التأكيد، وبعدها سجّل الدخول.';
         S.authMode = 'in';
         render();
         return;
