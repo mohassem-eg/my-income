@@ -76,9 +76,23 @@
     return row;
   }
 
-  function docsToRows(table, snap) {
+  /* Firestore's orderBy leaves out any document that does not carry the field it
+     sorts on — a row written by an older version, or one restored from an old
+     backup, would simply not be there. So the read is unordered and the order is
+     applied here, where a missing field costs nothing. */
+  function docsToRows(table, snap, sortBy, dir) {
     var out = [];
     snap.forEach(function (doc) { out.push(withId(table, doc.id, doc.data())); });
+    if (sortBy) {
+      out.sort(function (a, b) {
+        var av = a[sortBy], bv = b[sortBy];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        var cmp = av < bv ? -1 : av > bv ? 1 : 0;
+        return dir === 'desc' ? -cmp : cmp;
+      });
+    }
     return out;
   }
 
@@ -150,16 +164,16 @@
   function load() {
     var started = Date.now();
     return Promise.all([
-      mine('income_sources').orderBy('sort_order').get(),
-      mine('source_details').orderBy('sort_order').get(),
-      mine('income_entries').orderBy('entry_date', 'desc').get(),
+      mine('income_sources').get(),
+      mine('source_details').get(),
+      mine('income_entries').get(),
       mine('month_marks').get(),
       mine('month_expenses').get()
     ]).then(function (r) {
       return {
-        sources: docsToRows('income_sources', r[0]),
-        details: docsToRows('source_details', r[1]),
-        entries: docsToRows('income_entries', r[2]),
+        sources: docsToRows('income_sources', r[0], 'sort_order'),
+        details: docsToRows('source_details', r[1], 'sort_order'),
+        entries: docsToRows('income_entries', r[2], 'entry_date', 'desc'),
         marks: docsToRows('month_marks', r[3]),
         expenses: docsToRows('month_expenses', r[4]),
         loadedAt: new Date().toISOString(),
@@ -193,13 +207,11 @@
   }
 
   function loadNotes() {
-    return mine('notes').orderBy('updated_at', 'desc').get().then(function (snap) {
-      return { ready: true, notes: docsToRows('notes', snap) };
+    return mine('notes').get().then(function (snap) {
+      return { ready: true, notes: docsToRows('notes', snap, 'updated_at', 'desc') };
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, notes: [] };
-      return mine('notes').get().then(function (snap) {
-        return { ready: true, notes: docsToRows('notes', snap) };
-      });
+      throw err;
     });
   }
 
