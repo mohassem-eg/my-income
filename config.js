@@ -10,6 +10,17 @@ window.MY_INCOME_CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_8Pb-i0hRNwu-xlLYJz-W8Q_weKheDLN',
   /* Google sign-in for the Drive backup. A client id is public — it ships in
      every browser that opens the app. No secret is needed or stored here. */
+  /* The shared Firebase project (assem-apps). These values are public — every
+     browser that opens the app reads them, exactly like the Supabase ones.
+     They are only used once BACKEND above says 'firebase'. */
+  FIREBASE: {
+    apiKey: 'AIzaSyBjfeqkgb7t9FXn_cgtFgCFB9Q9szwpCys',
+    authDomain: 'assem-apps.firebaseapp.com',
+    projectId: 'assem-apps',
+    storageBucket: 'assem-apps.firebasestorage.app',
+    messagingSenderId: '632577444392',
+    appId: '1:632577444392:web:31d2a612de8085d157c31d'
+  },
   GOOGLE_CLIENT_ID: '1085321474398-ro5be8p5uniluetgop7ounm6pebojebh.apps.googleusercontent.com',
   DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file'
 };
