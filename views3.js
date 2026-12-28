@@ -298,7 +298,12 @@
         return '<option value="' + y + '"' + (y === S.year ? ' selected' : '') + '>' + y + '</option>';
       }).join('') +
       '</select></div>' +
-      tabs + body + monthCurve(S) + yearCurve(S) + monthCard + '</section>';
+      tabs + body + monthCurve(S) + yearCurve(S) + monthCard +
+      '<div class="card" style="margin-top:12px"><div class="section-title"><span>ملخص لفترة</span>' +
+      '<span class="tiny muted">نص عربي جاهز للمشاركة</span></div>' +
+      '<div class="small muted" style="line-height:1.6;margin-bottom:10px">اختار شهر أو أكتر، أو سنة كاملة، ويطلعلك ملخص بالمصادر وإجمالياتها — تقدر تبعته لأي تطبيق ملاحظات زي Google Keep من قايمة المشاركة.</div>' +
+      '<button type="button" class="btn" data-action="keep-open">ملخص لفترة → مشاركة</button></div>' +
+      '</section>';
   }
 
   function sourceBars(S, st) {

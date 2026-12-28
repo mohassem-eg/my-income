@@ -1097,6 +1097,62 @@
     return found ? found.name : '—';
   }
 
+  /* ---------- a period summary, made for a note app ---------- */
+  /* Google Keep takes text through the phone's share sheet, not a file, so this
+     is the same numbers as a short Arabic note: every source with its total and
+     the period total. Income only — month marks, expenses and zakat never enter
+     it, the same rule as every other income total in the app. */
+  function periodSummary(entries, sources, picks) {
+    var list = (picks || []).slice().sort(function (a, b) {
+      return (a.year - b.year) || ((a.month || 0) - (b.month || 0));
+    });
+    var names = {};
+    (sources || []).forEach(function (s) { names[String(s.id)] = displayName(s.name); });
+    var blocks = [];
+    var grand = 0;
+    var count = 0;
+    list.forEach(function (p) {
+      var y = +p.year, m = p.month ? +p.month : null;
+      var sums = {};
+      var total = 0, n = 0;
+      (entries || []).forEach(function (e) {
+        var d = String((e && e.entry_date) || '');
+        if (+d.slice(0, 4) !== y) return;
+        if (m && +d.slice(5, 7) !== m) return;
+        var amt = num(e.amount);
+        if (!amt) return;
+        var k = String(e.source_id);
+        sums[k] = (sums[k] || 0) + amt;
+        total += amt;
+        n++;
+      });
+      var rows = Object.keys(sums).map(function (k) {
+        return { name: names[k] || '—', total: round2(sums[k]) };
+      }).sort(function (a, b) { return b.total - a.total; });
+      blocks.push({ year: y, month: m, label: m ? (monthName(m) + ' ' + y) : ('سنة ' + y),
+        rows: rows, total: round2(total), count: n });
+      grand += total;
+      count += n;
+    });
+    var live = blocks.filter(function (b) { return b.count > 0; });
+    if (!live.length) return { text: '', empty: true, total: 0, count: 0, blocks: [] };
+    var money = function (v) { return formatEGP(v) + ' ج.م'; };
+    var title = live.length === 1 ? live[0].label
+      : live.length === 2 ? live[0].label + ' و' + live[1].label
+        : live.length + ' فترات';
+    var lines = ['ملخص الدخل — ' + title, ''];
+    live.forEach(function (b) {
+      if (live.length > 1) lines.push(b.label);
+      b.rows.forEach(function (r) { lines.push(r.name + ': ' + money(r.total)); });
+      lines.push((live.length > 1 ? 'إجمالي ' + b.label : 'الإجمالي') + ': ' + money(b.total));
+      if (live.length > 1) lines.push('');
+    });
+    if (live.length > 1) lines.push('الإجمالي الكلي: ' + money(round2(grand)));
+    lines.push('');
+    lines.push('— My Income and Zakat');
+    return { text: lines.join('\n'), empty: false, total: round2(grand), count: count, blocks: live };
+  }
+
   return {
     MONTHS_AR: MONTHS_AR,
     DEFAULT_SOURCES: DEFAULT_SOURCES,
@@ -1120,6 +1176,7 @@
     sumAmounts: sumAmounts,
     monthlyTotals: monthlyTotals,
     bySource: bySource,
+    periodSummary: periodSummary,
     stats: stats,
     monthChange: monthChange,
     stackData: stackData,

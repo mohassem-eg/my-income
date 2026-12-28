@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.18';
+  var APP_VERSION = '2.10.19';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -62,7 +62,7 @@
     exportScope: 'year', version: APP_VERSION,
     zakat: { ready: true, years: [], payments: [] }, zakatYear: null, newVersion: null,
     expItems: { ready: true, items: [] }, expYear: null, expMonth: null,
-    markDraft: null,
+    markDraft: null, keepSel: null, keepText: '',
     sheetYear: new Date().getFullYear(), sheetMonth: new Date().getMonth() + 1,
     sheetValues: {}, reportTab: 'monthly'
   };
@@ -1166,6 +1166,121 @@
     });
   }
 
+  /* ---------------- ملخص لفترة، جاهز للمشاركة ---------------- */
+  /* Google Keep takes text through the phone's share sheet, not a file, so the
+     summary is a short Arabic note: each source with its total, then the period
+     total. Income only — expenses, zakat and month marks never enter it. */
+  function keepPicks() {
+    var sel = S.keepSel || {};
+    var out = [];
+    Object.keys(sel).forEach(function (k) {
+      if (!sel[k]) return;
+      var m = /^(\d{4})-(\d{1,2})$/.exec(k);
+      if (m) out.push({ year: +m[1], month: +m[2] });
+      else if (/^\d{4}$/.test(k)) out.push({ year: +k, month: null });
+    });
+    return out;
+  }
+
+  function keepSheet() {
+    var years = C.yearsWithData(S.entries);
+    if (years.indexOf(S.year) === -1) years.push(S.year);
+    years.sort(function (a, b) { return b - a; });
+    var sel = S.keepSel || {};
+    var intro = '<div class="small muted" style="line-height:1.6;margin-bottom:10px">اختار شهر أو أكتر، أو سنة كاملة. الملخص فيه الدخل بس — المصاريف والزكاة وعلامات الشهور مش بتدخل فيه.</div>';
+
+    var picks = keepPicks();
+    var sum = C.periodSummary(S.entries, S.sources, picks);
+    S.keepText = sum.empty ? '' : sum.text;
+    var result = '';
+    if (!picks.length) {
+      result = '<div class="notice">لسه مختارتش حاجة.</div>';
+    } else if (sum.empty) {
+      result = '<div class="notice warn">مفيش دخل مسجّل في الفترة دي، فمفيش حاجة تتبعت.</div>';
+    } else {
+      result = '<div class="card"><div class="section-title"><span>الملخص</span>' +
+        '<span class="tiny muted">' + C.formatEGP(sum.total) + ' ج.م</span></div>' +
+        '<div id="keepPreview" dir="rtl" style="white-space:pre-wrap;line-height:1.8;font-size:13.5px"></div></div>' +
+        '<div class="row" style="gap:8px;margin:10px 0 12px">' +
+        '<button type="button" class="btn" data-action="keep-share" style="flex:1">مشاركة</button>' +
+        '<button type="button" class="btn ghost" data-action="keep-copy" style="flex:0 0 auto">نسخ النص</button></div>';
+    }
+
+    var picker = years.map(function (y) {
+      var months = '';
+      for (var m = 1; m <= 12; m++) {
+        var key = y + '-' + m;
+        months += '<button type="button" class="chip' + (sel[key] ? ' on' : '') + '" data-action="keep-toggle" data-key="' + key + '">' + C.monthName(m) + '</button>';
+      }
+      return '<div class="card" style="margin-bottom:10px">' +
+        '<div class="section-title"><span>' + y + '</span>' +
+        '<button type="button" class="chip' + (sel[String(y)] ? ' on' : '') + '" data-action="keep-toggle" data-key="' + y + '">السنة كلها</button></div>' +
+        '<div class="chips" style="flex-wrap:wrap">' + months + '</div></div>';
+    }).join('');
+
+    /* the summary and its buttons come first, so a share is one tap; picking a
+       different period is a scroll away, and the sheet keeps its place while he
+       taps through the months */
+    var body = document.getElementById('sheetBody');
+    var keepScroll = body ? body.scrollTop : 0;
+    U.openSheet('ملخص لفترة', intro + result + picker);
+    var pre = document.getElementById('keepPreview');
+    if (pre) pre.textContent = S.keepText;
+    var nb = document.getElementById('sheetBody');
+    if (nb) nb.scrollTop = keepScroll;
+  }
+
+  function keepToggle(key) {
+    if (!S.keepSel) S.keepSel = {};
+    var k = String(key);
+    if (S.keepSel[k]) delete S.keepSel[k];
+    else S.keepSel[k] = true;
+    keepSheet();
+  }
+
+  function keepShare() {
+    if (!S.keepText) return;
+    var text = S.keepText;
+    if (navigator.share) {
+      navigator.share({ title: 'ملخص الدخل', text: text }).then(function () {
+        U.toast('الملخص اتبعت', 'good');
+      }, function (err) {
+        /* he closed the share sheet — that is not an error worth a message */
+        if (err && err.name === 'AbortError') return;
+        keepCopy();
+      });
+      return;
+    }
+    keepCopy();
+  }
+
+  function keepCopy() {
+    if (!S.keepText) return;
+    var text = S.keepText;
+    /* The old copy command works everywhere, including the phones where the
+       clipboard promise never settles; the modern one is the second try. */
+    var done = false;
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      done = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { done = false; }
+    if (done) { U.toast('النص اتنسخ — الصقه في أي ملاحظة', 'good'); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        U.toast('النص اتنسخ — الصقه في أي ملاحظة', 'good');
+      }, function () { U.toast('مقدرتش أنسخ — علّم على النص وانسخه بإيدك.', 'bad'); });
+      return;
+    }
+    U.toast('مقدرتش أنسخ — علّم على النص وانسخه بإيدك.', 'bad');
+  }
+
   function verifyRestore(plan, results) {
     var short = [];
     (plan.ops || []).forEach(function (op) {
@@ -1887,6 +2002,28 @@
       case 'del-entry': confirmDeleteEntry(d.id); break;
       case 'confirm-del-entry': deleteEntry(d.id); break;
       case 'cancel-entry': S.draft = null; S.view = 'month'; render(); break;
+      case 'keep-open': {
+        /* the month he is looking at, or the newest month that actually has
+           income, so the sheet never opens on an empty period */
+        S.keepSel = {};
+        var mv = S.monthView;
+        var here = C.periodSummary(S.entries, S.sources, [{ year: mv.year, month: mv.month }]);
+        if (!here.empty) { S.keepSel[mv.year + '-' + mv.month] = true; }
+        else {
+          var newest = C.yearsWithData(S.entries).sort(function (a, b) { return b - a; })[0];
+          if (newest) {
+            var months = (S.entries || []).filter(function (e) {
+              return String(e.entry_date || '').slice(0, 4) === String(newest);
+            }).map(function (e) { return +String(e.entry_date).slice(5, 7); }).sort(function (a, b) { return b - a; });
+            if (months.length) S.keepSel[newest + '-' + months[0]] = true;
+          }
+        }
+        keepSheet();
+        break;
+      }
+      case 'keep-toggle': keepToggle(d.key); break;
+      case 'keep-share': keepShare(); break;
+      case 'keep-copy': keepCopy(); break;
       case 'auth-mode': S.authMode = d.mode; S.authError = ''; render(); break;
       case 'forgot': {
         var emEl = document.getElementById('email');
