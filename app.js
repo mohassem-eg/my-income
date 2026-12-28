@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.6';
+  var APP_VERSION = '2.10.7';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1329,6 +1329,28 @@
     })).then(function () { return loadData(true); });
   }
 
+  /* Show or hide the password he is typing. It never submits the form and never
+     touches the value: only the input type changes, and the caret stays put. */
+  function togglePassword() {
+    var input = document.getElementById('password');
+    if (!input) return;
+    var show = input.type === 'password';
+    var start = null, end = null;
+    try { start = input.selectionStart; end = input.selectionEnd; } catch (e) {}
+    input.type = show ? 'text' : 'password';
+    var btn = document.querySelector('.pass-eye');
+    if (btn) {
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      btn.setAttribute('aria-label', show ? 'إخفاء الباسورد' : 'إظهار الباسورد');
+      btn.classList.toggle('on', show);
+      btn.innerHTML = V.eye ? V.eye(show) : btn.innerHTML;
+    }
+    try {
+      input.focus();
+      if (start !== null) input.setSelectionRange(start, end);
+    } catch (e) {}
+  }
+
   function doAuth(form) {
     var email = (form.email.value || '').trim();
     var pass = form.password.value || '';
@@ -1944,6 +1966,7 @@
       case 'import-save-confirmed': startImport(true); break;
       case 'import-clear': S.importText = ''; S.importPreview = null; render(); break;
       case 'refresh': loadData(true, true); checkVersion(); break;
+      case 'toggle-pass': togglePassword(); break;
       case 'hard-reload': hardReload(); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;

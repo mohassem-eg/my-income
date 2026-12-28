@@ -40,7 +40,10 @@
       '</div>' +
       '<div class="field">' +
       '<label for="password">الباسورد</label>' +
+      '<div class="pass-wrap">' +
       '<input id="password" name="password" type="password" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" dir="ltr" placeholder="••••••" required>' +
+      '<button class="pass-eye" type="button" data-action="toggle-pass" aria-label="إظهار الباسورد" aria-pressed="false">' + eye(false) + '</button>' +
+      '</div>' +
       (signup ? '<span class="hint">6 حروف أو أرقام على الأقل.</span>' : '') +
       '</div>' +
       (S.authError ? '<div class="notice warn">' + esc(S.authError) + '</div>' : '') +
@@ -52,6 +55,16 @@
       'حسابك خاص بيك لوحدك. البيانات بتتخزن على السيرفر وبتظهر لك على أي جهاز تدخل منه.' +
       '</p>' +
       '</div>';
+  }
+
+  /* ============================ the eye ============================ */
+  /* It sits inside the password field: tap to see what was typed, tap again to
+     hide it. The same icon is drawn slashed while the password is showing. */
+  function eye(shown) {
+    var open = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/>';
+    var slash = '<path d="M3 3l18 18"/>';
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + open + (shown ? slash : '') + '</svg>';
   }
 
   /* ============================ sun mark ============================ */
@@ -437,7 +450,7 @@
   root.Views = {
     setup: setup, auth: auth, dash: dash, months: months,
     monthMoneyRows: monthMoneyRows, yearMoneyCard: yearMoneyCard,
-    monthDetail: monthDetail, chart: chart, sun: sun, kpi: kpi, entryRow: entryRow,
+    monthDetail: monthDetail, chart: chart, sun: sun, eye: eye, kpi: kpi, entryRow: entryRow,
     yearChips: yearChips, MONTH_SHORT: MONTH_SHORT
   };
 })(typeof window !== 'undefined' ? window : globalThis);
