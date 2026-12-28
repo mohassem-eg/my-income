@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Income — Firebase round trip</title>
+<style>
+ body{font:15px/1.45 ui-monospace,Menlo,monospace;margin:0;padding:14px;background:#0f1115;color:#e8e8ea}
+ h1{font-size:16px;margin:0 0 10px}
+ #log{white-space:pre-wrap}
+ .ok{color:#7ee787}.bad{color:#ff7b72}.wait{color:#d2a8ff}
+ #end{font-size:20px;font-weight:700;margin-top:14px}
+</style>
+</head>
+<body>
+<h1>Firebase round trip — live project, real browser (temporary page)</h1>
+<div id="log">starting…</div>
+<div id="end"></div>
+<script>
+  window.MY_INCOME_CONFIG = {
+    BACKEND: 'firebase',
+    FIREBASE: {
+      apiKey: 'AIzaSyBjfeqkgb7t9FXn_cgtFgCFB9Q9szwpCys',
+      authDomain: 'assem-apps.firebaseapp.com',
+      projectId: 'assem-apps',
+      storageBucket: 'assem-apps.firebasestorage.app',
+      messagingSenderId: '632577444392',
+      appId: '1:632577444392:web:31d2a612de8085d157c31d'
+    }
+  };
+</script>
+<script src="db-fb.js"></script>
+<script>
+(function () {
+  var log = document.getElementById('log');
+  var end = document.getElementById('end');
+  var fails = 0, lines = [];
+  function say(kind, text) {
+    lines.push(text);
+    log.innerHTML = lines.map(function (l) {
+      var m = l.match(/^(PASS|FAIL|WAIT|INFO) /);
+      var cls = m ? (m[1] === 'PASS' ? 'ok' : m[1] === 'FAIL' ? 'bad' : 'wait') : '';
+      return '<span class="' + cls + '">' + l.replace(/[<>&]/g, '') + '</span>';
+    }).join('\n');
+  }
+  function pass(t) { say('ok', 'PASS ' + t); }
+  function fail(t) { fails++; say('bad', 'FAIL ' + t); }
+  function info(t) { say('i', 'INFO ' + t); }
+  function check(cond, t, extra) { cond ? pass(t) : fail(t + (extra ? ' — ' + extra : '')); }
+
+  var email = 'mi-live-' + Date.now() + '@example.com';
+  var pw = 'Test-1234-abcd';
+  var ids = { sources: [], entries: [] };
+
+  function counts(d) {
+    return [d.sources.length, d.details.length, d.entries.length, d.marks.length, d.expenses.length].join('/');
+  }
+
+  window.DBReady.then(function () {
+    info('SDK loaded, backend=' + (window.DB && window.DB.backend));
+    var ok = window.DB.configure();
+    check(ok, 'configure() on the real project');
+    if (!ok) throw new Error('configure failed');
+    return window.DB.signUp(email, pw);
+  }).then(function (r) {
+    var u = r && r.user;
+    check(!!(u && u.id), 'sign up a throwaway account on this domain', JSON.stringify(r));
+    info('uid ' + (u && u.id) + ' email ' + (u && u.email));
+    return window.DB.load();
+  }).then(function (d) {
+    info('fresh account counts sources/details/entries/marks/expenses = ' + counts(d));
+    check(d.sources.length === 0 && d.entries.length === 0, 'a new account starts empty');
+    return window.DB.addSource({ name: 'مصدر أ', color: '#111111', is_default: true, sort_order: 1 });
+  }).then(function (s) {
+    ids.sources.push(s.id);
+    return window.DB.addSource({ name: 'مصدر ب', color: '#222222', is_default: false, sort_order: 2 });
+  }).then(function (s) {
+    ids.sources.push(s.id);
+    return window.DB.addEntry({ entry_date: '2026-12-01', source_id: ids.sources[0], amount: 100000, note: 'round trip 1' });
+  }).then(function (e) {
+    ids.entries.push(e.id);
+    return window.DB.addEntry({ entry_date: '2026-12-02', source_id: ids.sources[1], amount: 44600, note: 'round trip 2' });
+  }).then(function (e) {
+    ids.entries.push(e.id);
+    return window.DB.saveExpense(2026, 12, 9000, 'test');
+  }).then(function () {
+    return window.DB.saveMark(2026, 12, ['~'], 'test mark');
+  }).then(function () {
+    return window.DB.saveNote(null, window.DB.newId(), 'test note', 'body');
+  }).then(function () {
+    return window.DB.load();
+  }).then(function (d) {
+    var sum = d.entries.reduce(function (a, e) { return a + Number(e.amount || 0); }, 0);
+    check(d.sources.length === 2, 'wrote 2 sources, read back 2', counts(d));
+    check(d.entries.length === 2, 'wrote 2 entries, read back 2', counts(d));
+    check(sum === 144600, 'entries total 144,600', String(sum));
+    check(d.expenses.length === 1 && d.marks.length === 1, 'expense and mark read back');
+    info('counts after write = ' + counts(d));
+    return window.DB.signOut();
+  }).then(function () {
+    pass('signed out');
+    return window.DB.signIn(email, pw);
+  }).then(function (r) {
+    check(!!(r && r.id), 'signed in again on this domain', JSON.stringify(r));
+    return window.DB.load();
+  }).then(function (d) {
+    var sum = d.entries.reduce(function (a, e) { return a + Number(e.amount || 0); }, 0);
+    check(d.sources.length === 2 && d.entries.length === 2 && sum === 144600,
+      'rows survive sign-out and sign-in', counts(d) + ' sum ' + sum);
+    return window.DB.loadNotes();
+  }).then(function (n) {
+    check(n.notes && n.notes.length === 1, 'note read back', JSON.stringify(n && n.notes && n.notes.length));
+    return Promise.all(ids.entries.map(function (id) { return window.DB.deleteEntry(id).catch(function () {}); }));
+  }).then(function () {
+    return Promise.all(ids.sources.map(function (id) { return window.DB.deleteSource(id).catch(function () {}); }));
+  }).then(function () {
+    return window.DB.deleteExpense(2026, 12).catch(function () {});
+  }).then(function () {
+    return window.DB.deleteMark(2026, 12).catch(function () {});
+  }).then(function () {
+    return window.DB.loadNotes();
+  }).then(function (n) {
+    return Promise.all((n.notes || []).map(function (x) { return window.DB.deleteNote(x.id).catch(function () {}); }));
+  }).then(function () {
+    return window.DB.load();
+  }).then(function (d) {
+    check(counts(d) === '0/0/0/0/0', 'cleanup removed every row', counts(d));
+    return window.DB.signOut();
+  }).then(function () {
+    end.textContent = fails ? ('FAILED — ' + fails + ' check(s)') : 'ALL PASSED';
+    end.className = fails ? 'bad' : 'ok';
+    window.__done = { fails: fails, email: email };
+  }).catch(function (err) {
+    fail('threw: ' + (err && (err.code || err.message) || String(err)));
+    end.textContent = 'FAILED — ' + fails + ' check(s)';
+    end.className = 'bad';
+    window.__done = { fails: fails, email: email, error: String(err && (err.code || err.message)) };
+  });
+})();
+</script>
+</body>
+</html>
