@@ -61,6 +61,26 @@
   pre#sql.sel{outline:2px solid var(--yellow);outline-offset:2px}
   .note{margin:12px 0 0;font-size:12.5px;color:var(--muted);font-weight:700;line-height:1.8}
   .foot{margin-top:18px;font-size:12px;color:#6B7280;font-weight:700;text-align:center}
+  .parts{margin:0;padding:0;list-style:none}
+  .parts li{margin-top:10px}
+  .parts a{
+    display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);
+    background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 15px;
+  }
+  .parts a:active{transform:translateY(1px)}
+  .parts .n{
+    flex:0 0 38px;height:38px;border-radius:12px;background:rgba(255,201,74,.16);color:var(--yellow);
+    font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;
+  }
+  .parts .t{flex:1;min-width:0}
+  .parts .t b{display:block;font-size:15px;font-weight:900}
+  .parts .t span{display:block;font-size:12.5px;color:var(--muted);font-weight:700;margin-top:2px;line-height:1.6}
+  .parts .go{flex:0 0 auto;color:var(--yellow);font-size:20px;font-weight:900}
+  .nav{display:flex;gap:10px;margin-top:14px}
+  .nav a{
+    flex:1;text-align:center;text-decoration:none;color:var(--ink-2);background:var(--card);
+    border:1px solid var(--line);border-radius:14px;padding:12px;font-size:14px;font-weight:800;
+  }
 </style>
 </head>
 <body>
@@ -76,125 +96,46 @@
     </svg>
     <div>
       <h1>كود قاعدة البيانات</h1>
-      <p>مرة واحدة على المشروع الجديد</p>
+      <p>أربع أجزاء، بالترتيب</p>
     </div>
   </header>
 
-  <div class="bar">
-    <button class="copy" id="copyBtn" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6.5A2.5 2.5 0 0 0 4 5.5v6A2.5 2.5 0 0 0 6.5 14"/>
-      </svg>
-      انسخ الكود
-    </button>
-    <p class="say" id="say">دوس الزرار، وبعدها الصق في SQL Editor.</p>
+  <div class="card" style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-bottom:6px">
+    <div style="font-size:14.5px;font-weight:900">نفّذهم بالترتيب، كل جزء Run لوحده</div>
+    <div style="font-size:12.5px;color:var(--muted);font-weight:700;margin-top:4px;line-height:1.8">
+      افتح الجزء الأول، دوس «انسخ»، الصق في <bdi>SQL Editor</bdi>، ودوس <bdi>Run</bdi>.
+      بعد ما ينجح، افتح اللي بعده. وفي آخر الجزء الرابع لازم تشوف رقم
+      <b style="color:var(--yellow)">10</b> في عمود <bdi>tables_ready</bdi>.
+    </div>
   </div>
 
-  <ol class="steps">
-    <li><span>دوس <b>انسخ الكود</b> اللي فوق.</span></li>
-    <li><span>افتح Supabase واختار <b>SQL Editor</b> من القايمة الشمال.</span></li>
-    <li><span>الصق في الخانة الكبيرة، وبعدها دوس <b>Run</b>.</span></li>
-    <li><span>في الآخر لازم تشوف رقم <b>10</b> في عمود <b>tables_ready</b> — معناها الجداول كلها اتعملت.</span></li>
-  </ol>
-
-  <div class="codehead">
-    <b>الكود كامل</b>
-    <span id="meta">بيتحمّل…</span>
-  </div>
-  <pre id="sql" tabindex="0">بيتحمّل الكود…</pre>
+  <ul class="parts">
+      <li><a href="sql-1.html">
+        <span class="n">١</span>
+        <span class="t"><b>الجزء ١ — الجداول والحماية</b><span>الجداول العشرة، الحماية، وتريجرات التحديث.</span></span>
+        <span class="go">‹</span>
+      </a></li>
+      <li><a href="sql-2.html">
+        <span class="n">٢</span>
+        <span class="t"><b>الجزء ٢ — الصلاحيات والمصادر</b><span>Row Level Security لكل جدول، والمصادر الستة الافتراضية.</span></span>
+        <span class="go">‹</span>
+      </a></li>
+      <li><a href="sql-3.html">
+        <span class="n">٣</span>
+        <span class="t"><b>الجزء ٣ — إصلاحات ومصاريف</b><span>إصلاح إضافة سجل دخل، وجداول المصاريف.</span></span>
+        <span class="go">‹</span>
+      </a></li>
+      <li><a href="sql-4.html">
+        <span class="n">٤</span>
+        <span class="t"><b>الجزء ٤ — الزكاة والملاحظات والدليل</b><span>الزكاة، الملاحظات، عمود التثبيت، وفي الآخر رقم الجداول.</span></span>
+        <span class="go">‹</span>
+      </a></li>
+  </ul>
 
   <p class="note">
-    الكود ده آمن لو اتشغّل أكتر من مرة: مش بيمسح جدول ومش بيمسح أي صف.
-    ومفيش فيه أي مفتاح إداري — المفتاح العام بس اللي التطبيق بيستخدمه.
+    الأجزاء آمنة لو اتشغّلت أكتر من مرة: مش بتمسح جدول ومش بتمسح أي صف. ومفيش فيها أي مفتاح إداري.
   </p>
   <div class="foot">My Income and Zakat</div>
 </div>
-
-<script>
-(function () {
-  var btn = document.getElementById('copyBtn');
-  var say = document.getElementById('say');
-  var pre = document.getElementById('sql');
-  var meta = document.getElementById('meta');
-  var SQL = '';
-
-  function words(msg, kind) {
-    say.textContent = msg;
-    say.className = 'say' + (kind ? ' ' + kind : '');
-  }
-
-  function load() {
-    return fetch('fresh-project.sql?v=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.text();
-      })
-      .then(function (txt) {
-        SQL = String(txt || '');
-        pre.textContent = SQL;
-        var lines = SQL.split('\n').length;
-        meta.textContent = lines + ' سطر — ' + Math.round(SQL.length / 1024) + ' كيلوبايت';
-        return SQL;
-      })
-      .catch(function (err) {
-        pre.textContent = 'مش قادر أجيب الكود دلوقتي. جرّب تحديث الصفحة.';
-        meta.textContent = '';
-        words('مش قادر أجيب الكود — جرّب تحديث الصفحة.', 'bad');
-        throw err;
-      });
-  }
-
-  function fallback() {
-    /* the clipboard API is refused on some phone browsers and inside some
-       in-app viewers: select the text and copy it the old way */
-    try {
-      var ta = document.createElement('textarea');
-      ta.value = SQL;
-      ta.setAttribute('readonly', 'readonly');
-      ta.style.position = 'fixed';
-      ta.style.top = '-1000px';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      ta.setSelectionRange(0, ta.value.length);
-      var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-      document.body.removeChild(ta);
-      if (ok) { words('اتنسخ — الصقه في SQL Editor', 'good'); return; }
-    } catch (e) {}
-    /* last resort: leave the whole block selected so one long-press copies it */
-    try {
-      var range = document.createRange();
-      range.selectNodeContents(pre);
-      var sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      pre.classList.add('sel');
-      pre.scrollIntoView({ block: 'center' });
-      words('الكود اتحدد — اضغط مطوّل عليه واختار «نسخ»', 'bad');
-    } catch (e) {
-      words('مش قادر أنسخ لوحده — حدد الكود بإيدك وانسخه.', 'bad');
-    }
-  }
-
-  btn.addEventListener('click', function () {
-    if (!SQL) { load().then(copy).catch(function () {}); return; }
-    copy();
-  });
-
-  function copy() {
-    if (!SQL) { words('استنى الكود يتحمّل…'); return; }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(SQL).then(function () {
-        words('اتنسخ — الصقه في SQL Editor', 'good');
-      }, fallback);
-      return;
-    }
-    fallback();
-  }
-
-  load().catch(function () {});
-})();
-</script>
 </body>
 </html>
