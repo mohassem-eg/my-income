@@ -27,6 +27,7 @@ var Drive = (function () {
   function status() {
     return {
       connected: !!state.connected,
+      keep: (state.keep || []).slice(),
       lastAt: state.lastAt || null,
       lastName: state.lastName || null,
       lastError: state.lastError || null,
@@ -110,7 +111,9 @@ var Drive = (function () {
       headers: { Authorization: 'Bearer ' + tk }
     }).then(check).then(function (r) {
       var files = (r && r.files) || [];
-      var extra = files.slice(KEEP);
+      var keep = state.keep || [];
+      /* the five newest stay; anything older goes, except the ones he pinned */
+      var extra = files.slice(KEEP).filter(function (f) { return keep.indexOf(f.id) === -1; });
       return Promise.all(extra.map(function (f) {
         return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id), {
           method: 'DELETE', headers: { Authorization: 'Bearer ' + tk }
@@ -166,6 +169,70 @@ var Drive = (function () {
         emit();
         return out;
       });
+  }
+
+  var FIELDS = 'files(id,name,createdTime,size)';
+  var QUERY = "name contains 'my-income-backup-' and trashed = false";
+
+  /* The backups already in his Drive, newest first, so he can choose which ones
+     survive instead of only trusting the automatic prune. */
+  function listBackups() {
+    if (!state.connected) return Promise.reject(new Error('not_connected'));
+    return requestToken(false, true).then(function (tk) {
+      return fetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(QUERY) +
+        '&orderBy=createdTime desc&pageSize=100&fields=' + encodeURIComponent(FIELDS) + '&spaces=drive',
+        { headers: { Authorization: 'Bearer ' + tk } }).then(check);
+    }).then(function (r) {
+      var keep = state.keep || [];
+      return ((r && r.files) || [])
+        .filter(function (f) { return /^my-income-backup-.*\.json$/.test(String(f.name || '')); })
+        .map(function (f) {
+          return { id: f.id, name: f.name, at: f.createdTime, size: +f.size || 0, keep: keep.indexOf(f.id) !== -1 };
+        });
+    });
+  }
+
+  function removeBackup(id) {
+    if (!state.connected) return Promise.reject(new Error('not_connected'));
+    return requestToken(false, true).then(function (tk) {
+      return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id), {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + tk }
+      });
+    }).then(function (res) {
+      /* DELETE answers 204 with no body */
+      if (res && res.ok === false) throw new Error('drive_' + res.status);
+      state.keep = (state.keep || []).filter(function (x) { return x !== id; });
+      if (state.lastId === id) { state.lastName = null; state.lastAt = null; }
+      store();
+      emit();
+      return true;
+    });
+  }
+
+  function keepBackup(id, on) {
+    var keep = (state.keep || []).filter(function (x) { return x !== id; });
+    if (on) keep.push(id);
+    state.keep = keep;
+    store();
+    emit();
+    return keep.slice();
+  }
+
+  function downloadBackup(id) {
+    if (!state.connected) return Promise.reject(new Error('not_connected'));
+    return requestToken(false, true).then(function (tk) {
+      return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', {
+        headers: { Authorization: 'Bearer ' + tk }
+      });
+    }).then(function (res) {
+      if (!res.ok) throw new Error('drive_' + res.status);
+      return res.text();
+    }).then(function (txt) {
+      var data = null;
+      try { data = JSON.parse(String(txt || '')); } catch (e) { data = null; }
+      if (!data || !data.tables) throw new Error('not_a_backup');
+      return data;
+    });
   }
 
   function schedule() {
@@ -284,6 +351,10 @@ var Drive = (function () {
     connect: connect,
     disconnect: disconnect,
     backupNow: function () { return backup('manual'); },
+    listBackups: listBackups,
+    removeBackup: removeBackup,
+    keepBackup: keepBackup,
+    downloadBackup: downloadBackup,
     schedule: schedule
   };
 })();

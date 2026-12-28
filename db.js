@@ -407,6 +407,22 @@
     return msg || 'حصل خطأ غير متوقع. جرّب تاني.';
   }
 
+  /* The exact words the server sent, for the screen. describe() turns them into
+     something he can act on; this keeps the original so a failure can be read and
+     quoted instead of guessed at. */
+  function rawError(err) {
+    if (!err) return '';
+    var bits = [];
+    var code = err.code || err.status || err.statusCode;
+    if (code) bits.push('code=' + code);
+    if (err.message) bits.push('message=' + err.message);
+    if (err.error_description) bits.push('description=' + err.error_description);
+    if (err.details) bits.push('details=' + err.details);
+    if (err.hint) bits.push('hint=' + err.hint);
+    if (!bits.length) bits.push(String(err));
+    return bits.join(' | ').slice(0, 400);
+  }
+
   root.DB = {
     configure: configure,
     hasConfig: hasConfig,
@@ -443,6 +459,7 @@
     deleteExpense: deleteExpense,
     saveMark: saveMark,
     deleteMark: deleteMark,
-    describe: describe
+    describe: describe,
+    rawError: rawError
   };
 })(typeof window !== 'undefined' ? window : globalThis);

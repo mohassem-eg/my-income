@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.5';
+  var APP_VERSION = '2.10.6';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -54,6 +54,9 @@
     monthView: { year: new Date().getFullYear(), month: new Date().getMonth() + 1 },
     hidden: [], q: '', focusId: '',
     loadedAt: null, errorText: '',
+    refresh: { at: null, ok: null, text: '', raw: '' },
+    driveList: { loading: false, error: '', items: [] },
+    driveAsk: null,
     authMode: 'in', authEmail: '', authError: '', authBusy: false,
     draft: null, draftErrors: {}, saving: false, saveError: '',
     exportScope: 'year', version: APP_VERSION,
@@ -113,7 +116,7 @@
       S.view = 'month';
       return true;
     }
-    if (['landing', 'notes', 'source', 'home', 'dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports'].indexOf(parts[0]) !== -1) {
+    if (['landing', 'notes', 'source', 'home', 'dash', 'months', 'sources', 'settings', 'export', 'import', 'zakat', 'expenses', 'entry', 'sheet', 'reports', 'drive'].indexOf(parts[0]) !== -1) {
       S.view = parts[0];
       return true;
     }
@@ -149,7 +152,7 @@
         '<button class="icon-btn" data-action="refresh" type="button" aria-label="تحديث">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>';
 
-      var INNER = { source: 1, month: 1, months: 1, entry: 1, export: 1 };
+      var INNER = { source: 1, month: 1, months: 1, entry: 1, export: 1, drive: 1 };
       if (S.status === 'loading' && !S.entries.length && !S.sources.length) html = loadingView();
       else if (S.status === 'error' && !S.entries.length) html = errorView();
       else {
@@ -168,6 +171,7 @@
           case 'import': html = V.importView(S); break;
           case 'zakat': html = V.zakatView(S); break;
           case 'expenses': html = V.expensesView(S); break;
+          case 'drive': html = V.driveBackups(S); break;
           default: html = V.home(S);
         }
         if (INNER[S.view]) {
@@ -180,6 +184,10 @@
     }
 
     view.innerHTML = html;
+    if (S.view === 'drive' && window.Drive && Drive.status().connected &&
+      !S.driveList.loading && !S.driveList.error && !S.driveList.items.length) {
+      loadDriveList(false);
+    }
     renderBanners();
     updateTabs();
     U.runCountUps(view);
@@ -257,8 +265,10 @@
       out += '<div class="banner warn">أوفلاين — التعديلات مش هتتحفظ لحد ما النت يرجع.' +
         (S.loadedAt ? ' اللي شايفه من آخر مزامنة ' + U.ago(S.loadedAt) + '.' : '') + '</div>';
     } else if (S.user && S.status === 'stale') {
-      out += '<div class="banner warn">مش قادر أحدّث من السيرفر. اللي شايفه بيانات آخر مزامنة ' +
-        U.ago(S.loadedAt) + ' — مش محدّثة.</div>';
+      out += '<div class="banner warn">مش قادر أحدّث من السيرفر' +
+        (S.errorText ? ': ' + U.esc(S.errorText) : '') +
+        '. اللي شايفه بيانات آخر مزامنة ' + U.ago(S.loadedAt) + ' — مش محدّثة. بياناتك على السيرفر زي ما هي.' +
+        '<button class="btn sm" data-action="refresh" type="button" style="margin-top:8px">جرّب تاني</button></div>';
     }
     if (S.newVersion) {
       out += '<div class="banner warn" style="display:flex;align-items:center;gap:10px">' +
@@ -987,6 +997,109 @@
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
+  /* ------------------------------------------------- the backups on Drive */
+  function loadDriveList(loud) {
+    if (!window.Drive) return;
+    if (!Drive.status().connected) { S.driveList = { loading: false, error: '', items: [] }; render(); return; }
+    S.driveList = { loading: true, error: '', items: S.driveList.items || [] };
+    render();
+    Drive.listBackups().then(function (items) {
+      S.driveList = { loading: false, error: '', items: items };
+      render();
+      if (loud) U.toast(items.length + ' نسخة على Drive', 'good');
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      var text = /not_connected/.test(msg)
+        ? 'Drive مش مربوط دلوقتي.'
+        : /timeout|popup|no_token|sign_in/.test(msg)
+          ? 'محتاج تدوس «اربط Google Drive» مرة تانية عشان أقدر أجيب القايمة.'
+          : 'مش قادر أجيب النسخ من Drive: ' + DB.describe(err);
+      S.driveList = { loading: false, error: text, items: [] };
+      render();
+    });
+  }
+
+  function toggleDriveKeep(id, on) {
+    if (!id) return;
+    Drive.keepBackup(id, on);
+    S.driveList.items = (S.driveList.items || []).map(function (f) {
+      return f.id === id ? Object.assign({}, f, { keep: !!on }) : f;
+    });
+    render();
+    U.toast(on ? 'النسخة دي مش هتتمسح لوحدها' : 'شيلت الاختيار — هتتمسح لو بقت أقدم من الخمسة', on ? 'good' : null);
+  }
+
+  function askDeleteDriveBackup(id, name) {
+    if (!id) return;
+    S.driveAsk = { id: id, name: name };
+    U.openSheet('مسح نسخة من Drive',
+      '<div class="notice warn">هتمسح النسخة دي من Google Drive نهائي — مش هينفع ترجعها.<br><b dir="ltr" style="display:block;margin-top:6px;font-size:12.5px">' +
+      U.esc(name || '') + '</b></div>' +
+      '<div class="tiny muted" style="margin-top:8px">النسخ التانية وبياناتك في التطبيق مش هيتأثروا.</div>' +
+      '<button class="btn block danger" data-action="drive-del-yes" type="button" style="margin-top:12px">أيوه، امسحها</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+  }
+
+  function deleteDriveBackup(id) {
+    if (!id) return;
+    U.closeSheet();
+    U.toast('بمسح النسخة…');
+    Drive.removeBackup(id).then(function () {
+      S.driveAsk = null;
+      U.toast('النسخة اتمسحت من Drive', 'good');
+      loadDriveList(false);
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      U.toast(/timeout|popup|no_token|sign_in/.test(msg)
+        ? 'محتاج تربط Drive تاني عشان أقدر أمسح.'
+        : 'مش قادر أمسح النسخة: ' + DB.describe(err), 'bad');
+    });
+  }
+
+  /* Restoring never overwrites blindly: a fresh copy of what is on the phone
+     right now goes to Drive first, so there is always a way back. */
+  function askRestoreDriveBackup(id, name) {
+    if (!id) return;
+    S.driveAsk = { id: id, name: name };
+    U.openSheet('استرجاع نسخة من Drive',
+      '<div class="notice">هجيب النسخة دي وأرجّعها في التطبيق:<br><b dir="ltr" style="display:block;margin-top:6px;font-size:12.5px">' +
+      U.esc(name || '') + '</b><br><br>' +
+      'الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك. وقبلها هحفظ نسخة من الوضع الحالي على Drive.' +
+      '</div>' +
+      '<button class="btn primary block" data-action="drive-restore-yes" type="button" style="margin-top:12px">أيوه، رجّعها</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+  }
+
+  function restoreDriveBackup() {
+    var ask = S.driveAsk;
+    if (!ask || !ask.id) return;
+    if (!online()) { U.toast('محتاج إنترنت عشان ترجّع النسخة.', 'bad'); return; }
+    U.closeSheet();
+    U.toast('بحفظ نسخة من الوضع الحالي الأول…');
+    var saved = null;
+    Drive.backupNow().then(function (r) {
+      saved = r && r.ok ? r.name : null;
+      U.toast('بجيب النسخة من Drive…');
+      return Drive.downloadBackup(ask.id);
+    }).then(function (data) {
+      var counts = BACKUP_TABLES.map(function (t) { return { table: t, rows: (data.tables[t] || []).length }; })
+        .filter(function (x) { return x.rows > 0; });
+      var total = counts.reduce(function (a, b) { return a + b.rows; }, 0);
+      if (!total) throw new Error('empty_backup');
+      S.backupPending = data;
+      S.driveAsk = null;
+      backupRestore();
+      if (saved) U.toast('اتحفظت نسخة من الوضع الحالي: ' + saved, 'good');
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      U.toast(/not_a_backup|empty_backup/.test(msg)
+        ? 'الملف ده مش نسخة صالحة من التطبيق'
+        : /timeout|popup|no_token|sign_in/.test(msg)
+          ? 'محتاج تربط Drive تاني عشان أقدر أجيب النسخة'
+          : 'مش قادر أجيب النسخة: ' + DB.describe(err), 'bad');
+    });
+  }
+
   /* ------------------------------------------------------------------ pins */
   function sheetBlockFor(sourceId) {
     var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
@@ -1178,7 +1291,9 @@
     });
   }
 
-  function loadData(quiet) {
+  /* report=true means he pressed the button, so the answer must be visible
+     whatever the cache holds: a toast, and a line on الإعدادات that stays. */
+  function loadData(quiet, report) {
     if (!S.user) return;
     if (!quiet) { if (!S.entries.length) S.status = 'loading'; }
     render();
@@ -1186,16 +1301,21 @@
       applyData(d);
       S.status = 'ready';
       S.errorText = '';
+      S.refresh = { at: Date.now(), ok: true, text: '', raw: '' };
       saveCache();
       parseHash();
       render();
+      if (report) U.toast('اتحدّث من السيرفر — ' + S.entries.length + ' سجل', 'good');
       setTimeout(cleanupDetailNames, 800);
       return ensureDefaults();
     }).catch(function (err) {
       S.errorText = DB.describe(err);
+      S.refresh = { at: Date.now(), ok: false, text: S.errorText,
+        raw: DB.rawError ? DB.rawError(err) : String((err && err.message) || err || '') };
       if (!S.entries.length && !S.sources.length) S.status = 'error';
       else S.status = 'stale';
       render();
+      if (report) U.toast('التحديث فشل: ' + S.errorText, 'bad');
     });
   }
 
@@ -1801,6 +1921,12 @@
         break;
       }
       case 'drive-disconnect': Drive.disconnect(); render(); break;
+      case 'drive-list': loadDriveList(true); break;
+      case 'drive-keep': toggleDriveKeep(d.id, d.on === '1'); break;
+      case 'drive-del': askDeleteDriveBackup(d.id, d.name); break;
+      case 'drive-restore': askRestoreDriveBackup(d.id, d.name); break;
+      case 'drive-del-yes': deleteDriveBackup(S.driveAsk && S.driveAsk.id); break;
+      case 'drive-restore-yes': restoreDriveBackup(); break;
       case 'print': window.print(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;
@@ -1817,7 +1943,7 @@
       case 'import-save': startImport(false); break;
       case 'import-save-confirmed': startImport(true); break;
       case 'import-clear': S.importText = ''; S.importPreview = null; render(); break;
-      case 'refresh': loadData(true); checkVersion(); break;
+      case 'refresh': loadData(true, true); checkVersion(); break;
       case 'hard-reload': hardReload(); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;

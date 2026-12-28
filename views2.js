@@ -254,7 +254,8 @@
     var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
     if (!st.connected) {
       return '<button class="btn block primary" data-action="drive-connect" type="button">اربط Google Drive</button>' +
-        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>';
+        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>' +
+        '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>';
     }
     var when = '';
     if (st.lastAt) {
@@ -268,7 +269,8 @@
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
       '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة بإيدك، الزرار تحت في «البيانات».</div>' +
-      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:10px">افصل Drive</button>';
+      '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
+      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
   }
 
   /* the copy he presses himself, next to the Drive state one card above */
@@ -281,6 +283,83 @@
       (st.busy ? ' disabled' : '') + '>' +
       (st.busy ? 'بينسخ دلوقتي…' : 'احفظ الآن على Google Drive') + '</button>' +
       '<div class="tiny muted" style="margin-top:6px;line-height:1.8">' + sub + '</div>';
+  }
+
+  /* What the last «تحديث من السيرفر» actually did. It stays on the screen, so a
+     failure cannot look like a button that does nothing. */
+  function refreshBlock(S) {
+    var r = S.refresh || {};
+    if (!r.at) return '';
+    var when = U.clock(new Date(r.at).toISOString());
+    if (r.ok) {
+      return '<div class="tiny muted" style="margin-top:8px">آخر تحديث من السيرفر: ' + when + ' — تمام.</div>';
+    }
+    return '<div class="notice warn" style="margin-top:10px;line-height:1.8">' +
+      '<b>آخر محاولة تحديث فشلت — ' + when + '</b>' +
+      '<div style="margin-top:6px">' + esc(r.text || 'حصل خطأ غير متوقع.') + '</div>' +
+      (r.raw ? '<div class="raw" dir="ltr">' + esc(r.raw) + '</div>' : '') +
+      '<div style="margin-top:8px">بياناتك على السيرفر زي ما هي، واللي شايفه دلوقتي من آخر مزامنة ناجحة.</div>' +
+      '</div>';
+  }
+
+  /* ---------------- the backups on Drive ---------------- */
+  function kb(n) {
+    if (!n) return '';
+    if (n < 1024) return n + ' بايت';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' كيلوبايت';
+    return (Math.round(n / 1024 / 1024 * 10) / 10) + ' ميجا';
+  }
+
+  function driveBackupsView(S) {
+    var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
+    var list = S.driveList || { loading: false, error: '', items: [] };
+    var head = '<section class="section fade-up">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>النسخ على Drive</span>' +
+      '<span class="small muted">' + (list.items.length ? list.items.length + ' نسخة' : '') + '</span></div>';
+
+    if (!st.connected) {
+      return head +
+        '<div class="empty">' + V.sun(48) + '<h3>Drive مش مربوط</h3>' +
+        '<p>اربط Google Drive الأول من الإعدادات، وبعدها هتقدر تشوف النسخ اللي اتحفظت، تختار اللي يفضل، وتمسح الباقي.</p></div>' +
+        '<button class="btn primary block" data-action="drive-connect" type="button">اربط Google Drive</button>' +
+        '</div></section>';
+    }
+
+    var body;
+    if (list.loading) {
+      body = '<div class="tiny muted" style="margin-top:10px">بجيب النسخ من Drive…</div>' +
+        '<div class="skeleton" style="margin-top:12px"></div><div class="skeleton" style="margin-top:8px;width:70%"></div>';
+    } else if (list.error) {
+      body = '<div class="notice warn" style="margin-top:10px;line-height:1.8">' + esc(list.error) + '</div>' +
+        '<button class="btn ghost block" data-action="drive-list" type="button" style="margin-top:10px">جرّب تاني</button>';
+    } else if (!list.items.length) {
+      body = '<div class="empty">' + V.sun(48) + '<h3>مفيش نسخ لسه</h3>' +
+        '<p>أول ما تحفظ نسخة (تلقائي أو بالزرار) هتظهر هنا.</p></div>';
+    } else {
+      body = list.items.map(function (f) {
+        var d = new Date(f.at);
+        var when = U.clock(f.at) + (isNaN(d.getTime()) ? '' : '');
+        return '<div class="bk-row">' +
+          '<div class="bk-top">' +
+          '<b class="bk-name" dir="ltr">' + esc(f.name) + '</b>' +
+          (f.keep ? '<span class="bk-keep">مختارة تفضل</span>' : '') +
+          '</div>' +
+          '<div class="bk-meta">' + when + (f.size ? ' · ' + kb(f.size) : '') + '</div>' +
+          '<div class="bk-acts">' +
+          '<button class="btn sm" data-action="drive-restore" data-id="' + esc(f.id) + '" data-name="' + esc(f.name) + '" type="button">رجّعها</button>' +
+          '<button class="btn sm ghost" data-action="drive-keep" data-id="' + esc(f.id) + '" data-on="' + (f.keep ? '0' : '1') + '" type="button">' +
+          (f.keep ? 'شيل الاختيار' : 'خليها') + '</button>' +
+          '<button class="btn sm ghost danger" data-action="drive-del" data-id="' + esc(f.id) + '" data-name="' + esc(f.name) + '" type="button">امسحها</button>' +
+          '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    return head + body +
+      '<div class="tiny muted" style="margin-top:12px;line-height:1.8">التطبيق بيحفظ آخر ٥ نسخ لوحده. اللي تختار «خليها» مش بيتمسح حتى لو بقى أقدم من الخمسة.</div>' +
+      '<button class="btn ghost block" data-action="drive-list" type="button" style="margin-top:10px">حدّث القايمة</button>' +
+      '</div></section>';
   }
 
   function settings(S) {
@@ -310,6 +389,7 @@
       manualSaveBlock() +
       '<div class="divider"></div>' +
       '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
+      refreshBlock(S) +
       '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
       '<button class="btn block primary" data-action="backup-export" type="button" style="margin-top:8px">تصدير نسخة (JSON)</button>' +
       '<button class="btn block ghost" data-action="backup-export-local" type="button" style="margin-top:8px">نسخة من الموبايل (بتشتغل من غير سيرفر)</button>' +
@@ -436,6 +516,7 @@
   V.sources = sources;
   V.sourcePage = sourcePage;
   V.settings = settings;
+  V.driveBackups = driveBackupsView;
   V.exportView = exportView;
   V.marksSheet = marksSheet;
   V.expenseSheet = expenseSheet;
