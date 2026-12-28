@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.8';
+  var APP_VERSION = '2.10.9';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -304,13 +304,17 @@
         });
       }
     }
-    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY ||
-      String(CFG.SUPABASE_URL).indexOf('PASTE') === 0 ||
-      String(CFG.SUPABASE_ANON_KEY).indexOf('PASTE') === 0) {
-      S.status = 'setup'; render(); return;
-    }
+    /* One word in config.js picks the backend; everything above this line is the
+       same either way. db-fb.js takes over window.DB when it is set to firebase. */
+    var BACKEND = CFG.BACKEND === 'firebase' ? 'firebase' : 'supabase';
+    var configured = BACKEND === 'firebase'
+      ? !!(CFG.FIREBASE && CFG.FIREBASE.apiKey && CFG.FIREBASE.projectId)
+      : !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY &&
+        String(CFG.SUPABASE_URL).indexOf('PASTE') !== 0 &&
+        String(CFG.SUPABASE_ANON_KEY).indexOf('PASTE') !== 0);
+    if (!configured) { S.status = 'setup'; render(); return; }
     checkVersion();
-    if (!DB.configure(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)) {
+    if (!DB.configure(BACKEND === 'firebase' ? CFG.FIREBASE : CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)) {
       S.status = 'setup'; render(); return;
     }
     DB.onChange(function (event, session) {
@@ -2081,5 +2085,12 @@
       if (S.view === 'settings') render();
     });
   }
-  boot();
+  /* db-fb.js resolves this once the Firebase SDK is loaded; with Supabase there is
+     nothing to wait for and boot runs straight away. */
+  if (root_ready()) root_ready().then(boot, boot);
+  else boot();
+
+  function root_ready() {
+    return typeof window !== 'undefined' ? window.DBReady : null;
+  }
 })();

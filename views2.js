@@ -362,6 +362,24 @@
       '</div></section>';
   }
 
+  /* Only while the app is on Firebase: the empty account is where the move starts,
+     so the way to bring his old data in sits right there, not buried. */
+  function migrateBlock(S) {
+    var CFG = (typeof window !== 'undefined' && window.MY_INCOME_CONFIG) || {};
+    if (CFG.BACKEND !== 'firebase') return '';
+    if (S.entries && S.entries.length) return '';
+    return '<section class="section fade-up d1">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>نقل بياناتك</span></div>' +
+      '<div class="notice" style="line-height:1.8">الحساب ده لسه فاضي على السيرفر الجديد. ' +
+      'هات النسخة اللي صدّرتها من التطبيق القديم (ملف JSON) وهتلاقي كل حاجة زي ما هي: ' +
+      'الدخل والمصادر والتفاصيل والمصاريف والزكاة والملاحظات.</div>' +
+      '<button class="btn primary block" data-action="backup-import" type="button" style="margin-top:10px">هات النسخة من ملف</button>' +
+      '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
+      '<button class="btn ghost block" data-action="nav" data-view="drive" type="button" style="margin-top:8px">هاتها من النسخ على Drive</button>' +
+      '</div></section>';
+  }
+
   function settings(S) {
     var totalEntries = S.entries.length;
     return '<section class="section fade-up">' +
@@ -376,6 +394,8 @@
       '<div class="kv"><span>السجلات</span><span>' + totalEntries + '</span></div>' +
       '<div class="kv"><span>المصادر</span><span>' + S.sources.length + '</span></div>' +
       '</div></section>' +
+
+      migrateBlock(S) +
 
       '<section class="section fade-up d1">' +
       '<div class="card">' +

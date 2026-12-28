@@ -1,0 +1,413 @@
+/* My Income — the same data layer, over Firebase instead of Supabase.
+   It is switched on by one word in config.js: BACKEND: 'firebase'. Until then this
+   file does nothing at all and db.js (Supabase) stays in charge, so switching back
+   is the same one word.
+
+   Layout: every row lives under the signed-in user's own document —
+     users/{uid}/income_entries/{id}
+   and the Firestore rules allow a user to touch nothing outside their own uid.
+   Row ids are the same uuid strings the app already uses, so a backup taken on
+   Supabase restores here unchanged, and a backup taken here restores there.
+   Tables that are keyed by a period instead of an id get a readable document id:
+     month_expenses/{2026-02}  month_marks/{2026-02}  zakat_years/{2026}
+     zakat_payments/{2026-02}  expense_items/{2026-02-fuel}                     */
+(function (root) {
+  'use strict';
+
+  var CFG = root.MY_INCOME_CONFIG || {};
+  if (CFG.BACKEND !== 'firebase') return;   /* Supabase keeps the app */
+
+  var SDK = '10.14.1';
+  var FILES = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
+  var app = null, db = null, auth = null;
+  var listeners = [];
+  var TABLES = ['income_sources', 'source_details', 'income_entries', 'month_marks', 'month_expenses',
+    'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
+
+  /* ---------------- loading the SDK ---------------- */
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { resolve(true); };
+      s.onerror = function () { reject(new Error('firebase_sdk_failed')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function loadSdk() {
+    if (root.firebase && root.firebase.initializeApp) return Promise.resolve(root.firebase);
+    var base = 'vendor/firebase/';
+    return FILES.reduce(function (chain, f) {
+      return chain.then(function () { return loadScript(base + f); });
+    }, Promise.resolve()).then(function () { return root.firebase; });
+  }
+
+  /* ---------------- the user's own corner ---------------- */
+
+  function uid() {
+    var u = auth && auth.currentUser;
+    return u ? (u.uid || u.id || null) : null;   /* Firebase calls it uid */
+  }
+
+  function mine(name) {
+    var id = uid();
+    if (!id) return Promise.reject(new Error('not_signed_in'));
+    return db.collection('users').doc(id).collection(name);
+  }
+
+  function keyOf(table, row) {
+    function pad(n) { return ('0' + n).slice(-2); }
+    if (table === 'month_expenses' || table === 'month_marks') return row.year + '-' + pad(row.month);
+    if (table === 'zakat_years') return String(row.year);
+    if (table === 'zakat_payments') return row.year + '-' + pad(row.month);
+    if (table === 'expense_items') return row.year + '-' + pad(row.month) + '-' + String(row.slot);
+    return row.id || newId();
+  }
+
+  function withId(table, id, data) {
+    var row = {};
+    Object.keys(data || {}).forEach(function (k) { row[k] = data[k]; });
+    row.id = id;
+    return row;
+  }
+
+  function docsToRows(table, snap) {
+    var out = [];
+    snap.forEach(function (doc) { out.push(withId(table, doc.id, doc.data())); });
+    return out;
+  }
+
+  /* ---------------- auth ---------------- */
+
+  function hasConfig() {
+    return !!(CFG.FIREBASE && CFG.FIREBASE.apiKey && CFG.FIREBASE.projectId && root.firebase);
+  }
+
+  function configure() {
+    if (app) return true;
+    if (!root.firebase || !CFG.FIREBASE || !CFG.FIREBASE.apiKey) return false;
+    app = root.firebase.apps && root.firebase.apps.length
+      ? root.firebase.app()
+      : root.firebase.initializeApp(CFG.FIREBASE);
+    db = root.firebase.firestore ? root.firebase.firestore(app) : null;
+    auth = root.firebase.auth(app);
+    auth.onAuthStateChanged(function (user) {
+      var session = user ? { user: { id: user.uid, email: user.email } } : null;
+      listeners.forEach(function (fn) {
+        try { fn(user ? 'SIGNED_IN' : 'SIGNED_OUT', session); } catch (e) {}
+      });
+    });
+    return !!db;
+  }
+
+  function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
+
+  function shaped(user) {
+    return user ? { id: user.uid, email: user.email } : null;
+  }
+
+  function getUser() {
+    if (!auth) return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var done = false;
+      var stop = auth.onAuthStateChanged(function (user) {
+        if (done) return;
+        done = true;
+        try { stop(); } catch (e) {}
+        resolve(shaped(user));
+      }, function () { if (!done) { done = true; resolve(null); } });
+    });
+  }
+
+  function signIn(email, password) {
+    return auth.signInWithEmailAndPassword(email, password).then(function (r) { return shaped(r.user); });
+  }
+
+  function signUp(email, password) {
+    return auth.createUserWithEmailAndPassword(email, password).then(function (r) {
+      /* Firebase signs him in straight away; only a project that requires a
+         verified email comes back without a user */
+      return { user: shaped(r.user), needsConfirm: !r.user };
+    });
+  }
+
+  function signOut() {
+    if (!auth) return Promise.resolve();
+    return auth.signOut().catch(function () {});
+  }
+
+  function resetPassword(email) {
+    return auth.sendPasswordResetEmail(email).then(function () { return true; });
+  }
+
+  /* ---------------- reads ---------------- */
+
+  function load() {
+    var started = Date.now();
+    return Promise.all([
+      mine('income_sources').orderBy('sort_order').get(),
+      mine('source_details').orderBy('sort_order').get(),
+      mine('income_entries').orderBy('entry_date', 'desc').get(),
+      mine('month_marks').get(),
+      mine('month_expenses').get()
+    ]).then(function (r) {
+      return {
+        sources: docsToRows('income_sources', r[0]),
+        details: docsToRows('source_details', r[1]),
+        entries: docsToRows('income_entries', r[2]),
+        marks: docsToRows('month_marks', r[3]),
+        expenses: docsToRows('month_expenses', r[4]),
+        loadedAt: new Date().toISOString(),
+        ms: Date.now() - started
+      };
+    });
+  }
+
+  function loadZakat() {
+    return Promise.all([
+      mine('zakat_years').get(),
+      mine('zakat_payments').get(),
+      mine('zakat_entries').get()
+    ]).then(function (r) {
+      return { ready: true, years: docsToRows('zakat_years', r[0]),
+        payments: docsToRows('zakat_payments', r[1]),
+        entries: docsToRows('zakat_entries', r[2]), entriesReady: true };
+    }).catch(function (err) {
+      if (isMissing(err)) return { ready: false, years: [], payments: [], entries: [], entriesReady: false };
+      throw err;
+    });
+  }
+
+  function loadExpenseItems() {
+    return mine('expense_items').get().then(function (snap) {
+      return { ready: true, items: docsToRows('expense_items', snap) };
+    }).catch(function (err) {
+      if (isMissing(err)) return { ready: false, items: [] };
+      throw err;
+    });
+  }
+
+  function loadNotes() {
+    return mine('notes').orderBy('updated_at', 'desc').get().then(function (snap) {
+      return { ready: true, notes: docsToRows('notes', snap) };
+    }).catch(function (err) {
+      if (isMissing(err)) return { ready: false, notes: [] };
+      return mine('notes').get().then(function (snap) {
+        return { ready: true, notes: docsToRows('notes', snap) };
+      });
+    });
+  }
+
+  /* ---------------- writes ---------------- */
+
+  function newId() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+      var r = Math.random() * 16 | 0, v = ch === 'x' ? r : ((r & 0x3) | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  /* Blank strings become null so the data stays clean; amounts stay numeric. */
+  function clean(row) {
+    var out = {};
+    Object.keys(row || {}).forEach(function (k) {
+      if (k === 'id') return;                 /* the document id is the id */
+      var v = row[k];
+      if (typeof v === 'string') { v = v.trim(); if (v === '') { out[k] = null; return; } }
+      out[k] = v;
+    });
+    return out;
+  }
+
+  function writeRow(table, row, opts) {
+    var id = keyOf(table, row);
+    var data = clean(row);
+    data.user_id = uid();
+    var merge = !(opts && opts.replace);
+    return mine(table).doc(id).set(data, { merge: merge }).then(function () {
+      return withId(table, id, data);
+    });
+  }
+
+  function addEntry(row) { return writeRow('income_entries', row); }
+  function addSource(row) { return writeRow('income_sources', row); }
+  function addDetail(row) { return writeRow('source_details', row); }
+
+  function updateEntry(id, patch) {
+    return mine('income_entries').doc(String(id)).set(clean(patch), { merge: true })
+      .then(function () { return mine('income_entries').doc(String(id)).get(); })
+      .then(function (doc) { return withId('income_entries', doc.id, doc.data()); });
+  }
+
+  function updateSource(id, patch) {
+    return mine('income_sources').doc(String(id)).set(clean(patch), { merge: true })
+      .then(function () { return mine('income_sources').doc(String(id)).get(); })
+      .then(function (doc) { return withId('income_sources', doc.id, doc.data()); });
+  }
+
+  function removeDoc(table, id) {
+    return mine(table).doc(String(id)).delete().then(function () { return true; });
+  }
+
+  function deleteEntry(id) { return removeDoc('income_entries', id); }
+  function deleteSource(id) { return removeDoc('income_sources', id); }
+  function deleteDetail(id) { return removeDoc('source_details', id); }
+
+  function saveExpenseItem(userId, year, month, slot, label, amount, pinned) {
+    return writeRow('expense_items', { year: year, month: month, slot: slot, label: label || '',
+      amount: amount || 0, pinned: !!pinned });
+  }
+
+  function updateExpenseItem(userId, year, month, slot, patch) {
+    var id = keyOf('expense_items', { year: year, month: month, slot: slot });
+    return mine('expense_items').doc(id).set(clean(patch), { merge: true }).then(function () { return true; });
+  }
+
+  function saveExpense(year, month, amount, note) {
+    return writeRow('month_expenses', { year: year, month: month, amount: amount, note: note || '' });
+  }
+
+  function deleteExpense(year, month) {
+    return removeDoc('month_expenses', keyOf('month_expenses', { year: year, month: month }));
+  }
+
+  function saveMark(year, month, symbols, note) {
+    return writeRow('month_marks', { year: year, month: month, symbols: symbols || [], note: note || '' });
+  }
+
+  function deleteMark(year, month) {
+    return removeDoc('month_marks', keyOf('month_marks', { year: year, month: month }));
+  }
+
+  function saveZakatYear(userId, year, base, rate, carryOverride) {
+    var row = { year: year, base: base, rate: rate };
+    if (carryOverride !== undefined) row.carry_override = carryOverride;
+    return writeRow('zakat_years', row);
+  }
+
+  function saveZakatEntry(userId, id, year, month, payee, amount, what) {
+    return writeRow('zakat_entries', { id: id || newId(), year: year, month: month,
+      payee: payee || '', amount: amount || 0, what: what || '' });
+  }
+
+  function updateZakatEntry(userId, id, patch) {
+    return mine('zakat_entries').doc(String(id)).set(clean(patch), { merge: true }).then(function () { return true; });
+  }
+
+  function deleteZakatEntry(userId, id) { return removeDoc('zakat_entries', id); }
+
+  function saveZakatPayment(userId, year, month, payee, amount) {
+    return writeRow('zakat_payments', { year: year, month: month, payee: payee || '', amount: amount });
+  }
+
+  function saveNote(userId, id, title, body) {
+    return writeRow('notes', { id: id || newId(), title: title || '',
+      body: body == null ? '' : body, updated_at: new Date().toISOString() });
+  }
+
+  function deleteNote(userId, id) { return removeDoc('notes', id); }
+
+  /* Backup restore: every row is written to its own document id, so restoring
+     twice does not duplicate anything — the same promise the Supabase layer made. */
+  function importRows(table, rows) {
+    if (!rows || !rows.length) return Promise.resolve(0);
+    if (TABLES.indexOf(table) === -1) return Promise.reject(new Error('unknown table ' + table));
+    var list = rows.slice();
+    var written = 0;
+    function chunk() {
+      if (!list.length) return Promise.resolve(written);
+      var batch = db.batch();
+      var part = list.splice(0, 400);
+      var owner = uid();
+      part.forEach(function (row) {
+        var id = keyOf(table, row);
+        var data = clean(row);
+        data.user_id = owner;
+        batch.set(mine(table).doc(id), data, { merge: true });
+        written++;
+      });
+      return batch.commit().then(chunk);
+    }
+    return chunk();
+  }
+
+  /* ---------------- error text ---------------- */
+
+  function isMissing(err) {
+    var code = String((err && err.code) || '');
+    return code.indexOf('not-found') !== -1 || code === 'permission-denied';
+  }
+
+  function describe(err) {
+    var msg = String((err && (err.message || err.code)) || err || '');
+    var code = String((err && err.code) || '');
+    if (!navigator.onLine) return 'مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرّب تاني.';
+    if (code === 'auth/invalid-login-credentials' || code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' || /invalid-credential/i.test(msg)) {
+      return 'الإيميل أو الباسورد مش صح.';
+    }
+    if (code === 'auth/email-already-in-use') return 'فيه حساب بالإيميل ده بالفعل — دوس «دخول» بدل «إنشاء حساب».';
+    if (code === 'auth/weak-password') return 'الباسورد قصير — لازم ٦ حروف أو أرقام على الأقل.';
+    if (code === 'auth/invalid-email' || /invalid email/i.test(msg)) return 'الإيميل مش مكتوب صح.';
+    if (code === 'auth/too-many-requests') return 'محاولات كتير في وقت قصير. استنى شوية وجرّب تاني.';
+    if (code === 'auth/network-request-failed' || code === 'unavailable') return 'مش قادر أوصل للسيرفر. اتأكد من الإنترنت وجرّب تاني.';
+    if (code === 'permission-denied') return 'السيرفر رفض الوصول: صلاحيات الحساب ده مش مظبوطة. كلّم اللي ظبط التطبيق.';
+    if (code === 'not_signed_in') return 'الجلسة انتهت. سجّل الدخول تاني.';
+    return msg || 'حصل خطأ غير متوقع. جرّب تاني.';
+  }
+
+  function rawError(err) {
+    if (!err) return '';
+    var bits = [];
+    if (err.code) bits.push('code=' + err.code);
+    if (err.message) bits.push('message=' + err.message);
+    return bits.length ? bits.join(' | ').slice(0, 400) : String(err).slice(0, 400);
+  }
+
+  root.DB = {
+    backend: 'firebase',
+    configure: configure,
+    hasConfig: hasConfig,
+    onChange: onChange,
+    getUser: getUser,
+    signIn: signIn,
+    signUp: signUp,
+    signOut: signOut,
+    resetPassword: resetPassword,
+    load: load,
+    loadZakat: loadZakat,
+    loadExpenseItems: loadExpenseItems,
+    saveExpenseItem: saveExpenseItem,
+    updateExpenseItem: updateExpenseItem,
+    saveZakatYear: saveZakatYear,
+    importRows: importRows,
+    loadNotes: loadNotes,
+    saveNote: saveNote,
+    deleteNote: deleteNote,
+    saveZakatEntry: saveZakatEntry,
+    updateZakatEntry: updateZakatEntry,
+    deleteZakatEntry: deleteZakatEntry,
+    newId: newId,
+    saveZakatPayment: saveZakatPayment,
+    addEntry: addEntry,
+    updateEntry: updateEntry,
+    deleteEntry: deleteEntry,
+    addSource: addSource,
+    updateSource: updateSource,
+    deleteSource: deleteSource,
+    addDetail: addDetail,
+    deleteDetail: deleteDetail,
+    saveExpense: saveExpense,
+    deleteExpense: deleteExpense,
+    saveMark: saveMark,
+    deleteMark: deleteMark,
+    describe: describe,
+    rawError: rawError
+  };
+
+  /* app.js waits for this before it boots, so the SDK is in place first. */
+  root.DBReady = loadSdk();
+})(typeof window !== 'undefined' ? window : globalThis);
