@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.13';
+  var APP_VERSION = '2.10.14';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1980,7 +1980,16 @@
         U.toast('بنسخ على Drive…');
         Drive.backupNow().then(function (r) {
           if (r && r.ok) {
-            U.toast('اتحفظت: ' + (r.name || 'نسخة') + ' — ' + U.clock(r.at), 'good');
+            var st = Drive.status();
+            /* the sheet is the proof, so no toast rides on top of it */
+            U.openSheet('النسخة اتحفظت على Google Drive',
+              '<div class="notice" style="line-height:1.9">النسخة دي اتحفظت دلوقتي في Drive بتاعك.' +
+              '<div class="kv" style="margin-top:8px"><span>اسم الملف</span><span><bdi dir="ltr">' + U.esc(r.name || '') + '</bdi></span></div>' +
+              '<div class="kv"><span>الوقت</span><span>' + U.clock(r.at) + '</span></div>' +
+              (st.lastSize ? '<div class="kv"><span>الحجم</span><span>' + Math.round(st.lastSize / 1024) + ' كيلوبايت</span></div>' : '') +
+              '</div>' +
+              '<button class="btn ghost block" data-action="nav" data-view="drive" type="button" style="margin-top:10px">شوف النسخ كلها</button>' +
+              '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
           } else {
             U.toast((r && r.error) || 'النسخة ما اتحفظتش دلوقتي', 'bad');
           }

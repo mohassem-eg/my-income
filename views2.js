@@ -282,7 +282,11 @@
     return '<button class="btn block primary" data-action="drive-backup" type="button"' +
       (st.busy ? ' disabled' : '') + '>' +
       (st.busy ? 'بينسخ دلوقتي…' : 'احفظ الآن على Google Drive') + '</button>' +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">' + sub + '</div>';
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">' + sub + '</div>' +
+      (st.connected && st.lastAt
+        ? '<div class="tiny muted" style="margin-top:4px;line-height:1.8">آخر نسخة اتحفظت: <bdi dir="ltr">' +
+          esc(st.lastName || '') + '</bdi> — ' + U.clock(st.lastAt) + '</div>'
+        : '');
   }
 
   /* What the last «تحديث من السيرفر» actually did. It stays on the screen, so a

@@ -31,6 +31,7 @@ var Drive = (function () {
       lastAt: state.lastAt || null,
       lastName: state.lastName || null,
       lastError: state.lastError || null,
+      lastSize: state.lastSize || null,
       needsTap: !!state.needsTap,
       busy: busy
     };
@@ -97,7 +98,7 @@ var Drive = (function () {
     var body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta +
       '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + json +
       '\r\n--' + boundary + '--';
-    return fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+    return fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime,size', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'multipart/related; boundary=' + boundary },
       body: body
@@ -144,6 +145,7 @@ var Drive = (function () {
       .then(function (file) {
         state.lastAt = new Date().toISOString();
         state.lastName = (file && file.name) || out.name;
+        state.lastSize = file && file.size ? +file.size : null;
         state.lastError = null;
         store();
         out.ok = true;
