@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.15';
+  var APP_VERSION = '2.10.16';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -961,6 +961,13 @@
     if (!data) return;
     if (!online()) { U.toast('محتاج إنترنت عشان ترجّع النسخة.', 'bad'); return; }
     var uid = S.user && S.user.id;
+    /* A brand-new account gets the six default sources the moment it signs in. If
+       the backup carries its own sources under other names, those defaults stay
+       behind as six empty lines next to his real ones. On an account that was
+       empty, the unused ones go. */
+    var wasEmpty = !S.entries.length;
+    var backupSourceNames = ((data.tables && data.tables.income_sources) || [])
+      .map(function (r) { return String(r.name || '').trim(); });
     U.closeSheet();
     U.toast('برجّع النسخة…');
     var plan = C.restorePlan(data, S.sources || []);
@@ -994,6 +1001,9 @@
         /* Every row in the file must be readable again afterwards. A table that
            says it took the rows but does not show them is the failure that would
            look like success, so the count is checked, not assumed. */
+        if (wasEmpty) return pruneEmptyDefaults(backupSourceNames).then(function () { return null; });
+        return null;
+      }).then(function () {
         var check = verifyRestore(plan, results);
         var bad = results.filter(function (r) { return r.error; });
         if (!bad.length && check.ok) {
@@ -1130,6 +1140,30 @@
       notes: (S.notes && S.notes.notes) || []
     };
     return (map[table] || []).length;
+  }
+
+  /* Only on an account that was empty: the six defaults that came with it, that
+     nothing points at, and that the backup does not name, are not his. */
+  function pruneEmptyDefaults(backupNames) {
+    var used = {};
+    (S.entries || []).forEach(function (e) { used[String(e.source_id)] = true; });
+    (S.details || []).forEach(function (d) { used[String(d.source_id)] = true; });
+    var spare = (S.sources || []).filter(function (s) {
+      return s.is_default && !used[String(s.id)] &&
+        (backupNames || []).indexOf(String(s.name || '').trim()) === -1;
+    });
+    if (!spare.length) return Promise.resolve(0);
+    var gone = 0;
+    return spare.reduce(function (chain, s) {
+      return chain.then(function () {
+        return DB.deleteSource(s.id).then(function () { gone++; }, function () {});
+      });
+    }, Promise.resolve()).then(function () {
+      return loadData(true).then(function () { return gone; });
+    }).then(function (n) {
+      if (n) U.toast('اتشالوا ' + n + ' مصدر افتراضي مالهمش سجلات', 'good');
+      return n;
+    });
   }
 
   function verifyRestore(plan, results) {
@@ -1367,9 +1401,40 @@
     var have = S.sources.map(function (s) { return s.name; });
     var missing = C.DEFAULT_SOURCES.filter(function (d) { return have.indexOf(d.name) === -1; });
     if (!missing.length || !online()) return Promise.resolve();
-    return Promise.all(missing.map(function (d, i) {
-      return DB.addSource({ name: d.name, color: d.color, is_default: true, sort_order: i + 1 }).catch(function () { return null; });
-    })).then(function () { return loadData(true); });
+    /* Two loads can land at once (the app reloads itself when the service worker
+       takes over). Supabase refuses the second set with a unique index; Firestore
+       has no such rule, so the server is asked again before anything is written. */
+    return DB.load().then(function (fresh) {
+      var now = ((fresh && fresh.sources) || []).map(function (s) { return s.name; });
+      var still = missing.filter(function (d) { return now.indexOf(d.name) === -1; });
+      if (!still.length) return null;
+      return Promise.all(still.map(function (d, i) {
+        return DB.addSource({ name: d.name, color: d.color, is_default: true, sort_order: i + 1 }).catch(function () { return null; });
+      }));
+    }).then(function () { return loadData(true); }).then(function () { return dedupeSources(); });
+  }
+
+  /* The same name twice is never what he wants. Keep the copy that carries rows,
+     and only ever drop one that nothing points at. */
+  function dedupeSources() {
+    var byName = {}, used = {};
+    (S.entries || []).forEach(function (e) { used[String(e.source_id)] = true; });
+    (S.details || []).forEach(function (d) { used[String(d.source_id)] = true; });
+    (S.sources || []).forEach(function (s) {
+      var k = String(s.name || '').trim();
+      (byName[k] = byName[k] || []).push(s);
+    });
+    var extra = [];
+    Object.keys(byName).forEach(function (k) {
+      var list = byName[k];
+      if (list.length < 2) return;
+      var keeper = list.filter(function (s) { return used[String(s.id)]; })[0] || list[0];
+      list.forEach(function (s) { if (String(s.id) !== String(keeper.id) && !used[String(s.id)]) extra.push(s); });
+    });
+    if (!extra.length) return Promise.resolve(0);
+    return extra.reduce(function (chain, s) {
+      return chain.then(function () { return DB.deleteSource(s.id).catch(function () {}); });
+    }, Promise.resolve()).then(function () { return loadData(true); }).then(function () { return extra.length; });
   }
 
   /* Show or hide the password he is typing. It never submits the form and never
