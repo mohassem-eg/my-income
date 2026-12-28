@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>كود قاعدة البيانات — My Income and Zakat</title>
+<meta name="theme-color" content="#0E1013">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root{
+    --bg:#0E1013; --card:#171A1F; --line:rgba(255,255,255,.10); --ink:#F2F4F7; --ink-2:#C3C9D2;
+    --muted:#8A919C; --yellow:#FFC94A; --green:#5BD68B; --red:#FF8A94;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(120% 70% at 50% 0%,#1B1F26 0%,var(--bg) 60%);
+    color:var(--ink);font-family:"Cairo","Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100vh;padding:0 0 40px;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px}
+  header{display:flex;align-items:center;gap:10px;padding:18px 0 6px}
+  header .sun{width:34px;height:34px;flex:0 0 auto}
+  header h1{font-size:17px;margin:0;font-weight:900}
+  header p{margin:2px 0 0;font-size:12.5px;color:var(--muted);font-weight:700}
+  .bar{
+    position:sticky;top:0;z-index:5;background:linear-gradient(180deg,rgba(14,16,19,.98),rgba(14,16,19,.92));
+    padding:12px 0 10px;border-bottom:1px solid var(--line);margin-bottom:14px;
+  }
+  .copy{
+    width:100%;border:0;border-radius:18px;padding:17px 18px;font:inherit;font-size:17.5px;font-weight:900;
+    background:linear-gradient(180deg,#FFD264,#FFC13A);color:#221A00;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 22px rgba(255,201,74,.18);
+  }
+  .copy:active{transform:translateY(1px)}
+  .copy svg{width:22px;height:22px}
+  .say{margin:10px 0 0;font-size:14px;font-weight:800;text-align:center;min-height:20px;color:var(--muted)}
+  .say.good{color:var(--green)}
+  .say.bad{color:var(--red)}
+  .steps{margin:0 0 12px;padding:0;list-style:none;counter-reset:s}
+  .steps li{
+    counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 12px;margin-top:8px;font-size:14px;font-weight:700;color:var(--ink-2);
+    display:flex;gap:10px;align-items:flex-start;line-height:1.7;
+  }
+  .steps li > span{flex:1;min-width:0}
+  .steps li::before{
+    content:counter(s);flex:0 0 22px;height:22px;border-radius:50%;background:rgba(255,201,74,.16);
+    color:var(--yellow);font-weight:900;font-size:12.5px;display:flex;align-items:center;justify-content:center;margin-top:2px;
+  }
+  .codehead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 8px}
+  .codehead b{font-size:14px}
+  .codehead span{font-size:12px;color:var(--muted);font-weight:700}
+  pre#sql{
+    margin:0;background:#0A0C0F;border:1px solid var(--line);border-radius:14px;padding:14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+    font-size:13.5px;line-height:1.65;color:#DDE3EA;direction:ltr;text-align:left;
+    white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;
+    max-height:62vh;overflow:auto;-webkit-user-select:text;user-select:text;
+  }
+  pre#sql.sel{outline:2px solid var(--yellow);outline-offset:2px}
+  .note{margin:12px 0 0;font-size:12.5px;color:var(--muted);font-weight:700;line-height:1.8}
+  .foot{margin-top:18px;font-size:12px;color:#6B7280;font-weight:700;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="sun" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="13" fill="#FFC94A"/>
+      <g stroke="#FFC94A" stroke-width="3.4" stroke-linecap="round">
+        <path d="M32 6v7M32 51v7M6 32h7M51 32h7M13.6 13.6l5 5M45.4 45.4l5 5M50.4 13.6l-5 5M18.6 45.4l-5 5"/>
+      </g>
+      <circle cx="27" cy="30" r="1.9" fill="#221A00"/><circle cx="37" cy="30" r="1.9" fill="#221A00"/>
+      <path d="M26 36c2 2.4 10 2.4 12 0" stroke="#221A00" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>كود قاعدة البيانات</h1>
+      <p>مرة واحدة على المشروع الجديد</p>
+    </div>
+  </header>
+
+  <div class="bar">
+    <button class="copy" id="copyBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6.5A2.5 2.5 0 0 0 4 5.5v6A2.5 2.5 0 0 0 6.5 14"/>
+      </svg>
+      انسخ الكود
+    </button>
+    <p class="say" id="say">دوس الزرار، وبعدها الصق في SQL Editor.</p>
+  </div>
+
+  <ol class="steps">
+    <li><span>دوس <b>انسخ الكود</b> اللي فوق.</span></li>
+    <li><span>افتح Supabase واختار <b>SQL Editor</b> من القايمة الشمال.</span></li>
+    <li><span>الصق في الخانة الكبيرة، وبعدها دوس <b>Run</b>.</span></li>
+    <li><span>في الآخر لازم تشوف رقم <b>10</b> في عمود <b>tables_ready</b> — معناها الجداول كلها اتعملت.</span></li>
+  </ol>
+
+  <div class="codehead">
+    <b>الكود كامل</b>
+    <span id="meta">بيتحمّل…</span>
+  </div>
+  <pre id="sql" tabindex="0">بيتحمّل الكود…</pre>
+
+  <p class="note">
+    الكود ده آمن لو اتشغّل أكتر من مرة: مش بيمسح جدول ومش بيمسح أي صف.
+    ومفيش فيه أي مفتاح إداري — المفتاح العام بس اللي التطبيق بيستخدمه.
+  </p>
+  <div class="foot">My Income and Zakat</div>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('copyBtn');
+  var say = document.getElementById('say');
+  var pre = document.getElementById('sql');
+  var meta = document.getElementById('meta');
+  var SQL = '';
+
+  function words(msg, kind) {
+    say.textContent = msg;
+    say.className = 'say' + (kind ? ' ' + kind : '');
+  }
+
+  function load() {
+    return fetch('fresh-project.sql?v=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (txt) {
+        SQL = String(txt || '');
+        pre.textContent = SQL;
+        var lines = SQL.split('\n').length;
+        meta.textContent = lines + ' سطر — ' + Math.round(SQL.length / 1024) + ' كيلوبايت';
+        return SQL;
+      })
+      .catch(function (err) {
+        pre.textContent = 'مش قادر أجيب الكود دلوقتي. جرّب تحديث الصفحة.';
+        meta.textContent = '';
+        words('مش قادر أجيب الكود — جرّب تحديث الصفحة.', 'bad');
+        throw err;
+      });
+  }
+
+  function fallback() {
+    /* the clipboard API is refused on some phone browsers and inside some
+       in-app viewers: select the text and copy it the old way */
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = SQL;
+      ta.setAttribute('readonly', 'readonly');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) { words('اتنسخ — الصقه في SQL Editor', 'good'); return; }
+    } catch (e) {}
+    /* last resort: leave the whole block selected so one long-press copies it */
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(pre);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      pre.classList.add('sel');
+      pre.scrollIntoView({ block: 'center' });
+      words('الكود اتحدد — اضغط مطوّل عليه واختار «نسخ»', 'bad');
+    } catch (e) {
+      words('مش قادر أنسخ لوحده — حدد الكود بإيدك وانسخه.', 'bad');
+    }
+  }
+
+  btn.addEventListener('click', function () {
+    if (!SQL) { load().then(copy).catch(function () {}); return; }
+    copy();
+  });
+
+  function copy() {
+    if (!SQL) { words('استنى الكود يتحمّل…'); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(SQL).then(function () {
+        words('اتنسخ — الصقه في SQL Editor', 'good');
+      }, fallback);
+      return;
+    }
+    fallback();
+  }
+
+  load().catch(function () {});
+})();
+</script>
+</body>
+</html>
