@@ -268,25 +268,9 @@
       '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة بإيدك، الزرار تحت في «البيانات».</div>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل — مفيش زرار ليها.</div>' +
       '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
       '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
-  }
-
-  /* the copy he presses himself, next to the Drive state one card above */
-  function manualSaveBlock() {
-    var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
-    var sub = st.connected
-      ? 'نسخة فورية من كل بياناتك على Drive — غير النسخة التلقائية اللي بتتحفظ لوحدها.'
-      : 'لسه مش مربوط بـ Drive. الزرار هيفتح تسجيل Google الأول.';
-    return '<button class="btn block primary" data-action="drive-backup" type="button"' +
-      (st.busy ? ' disabled' : '') + '>' +
-      (st.busy ? 'بينسخ دلوقتي…' : 'احفظ الآن على Google Drive') + '</button>' +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">' + sub + '</div>' +
-      (st.connected && st.lastAt
-        ? '<div class="tiny muted" style="margin-top:4px;line-height:1.8">آخر نسخة اتحفظت: <bdi dir="ltr">' +
-          esc(st.lastName || '') + '</bdi> — ' + U.clock(st.lastAt) + '</div>'
-        : '');
   }
 
   /* What the last «تحديث من السيرفر» actually did. It stays on the screen, so a
@@ -366,6 +350,19 @@
       '</div></section>';
   }
 
+  /* When the phone last took its own copy, and what is in it. The copy is
+     automatic, so the screen has to show that it happened rather than a button. */
+  function phoneCopyLine(S) {
+    var st = (window.Offline && window.Offline.status) ? window.Offline.status() : null;
+    if (!st) return '<div class="kv"><span>نسخة على الموبايل</span><span>بعد أي تعديل</span></div>';
+    if (!st.at) return '<div class="kv"><span>نسخة على الموبايل</span><span>لسه</span></div>';
+    var when = U.clock(new Date(st.at).toISOString());
+    var counts = (S.entries || []).length + ' سجل و' + (S.sources || []).length + ' مصدر';
+    return '<div class="kv"><span>نسخة على الموبايل</span><span>' + when + '</span></div>' +
+      '<div class="tiny muted" style="margin-top:2px">آخر نسخة اتاخدت لوحدها وفيها ' + counts +
+      (st.pending ? ' — و' + st.pending + ' تعديل لسه مطلوع للسيرفر' : '') + '.</div>';
+  }
+
   /* Only while the app is on Firebase: the empty account is where the move starts,
      so the way to bring his old data in sits right there, not buried. */
   function migrateBlock(S) {
@@ -378,9 +375,7 @@
       '<div class="notice" style="line-height:1.8">الحساب ده لسه فاضي على السيرفر الجديد. ' +
       'هات النسخة اللي صدّرتها من التطبيق القديم (ملف JSON) وهتلاقي كل حاجة زي ما هي: ' +
       'الدخل والمصادر والتفاصيل والمصاريف والزكاة والملاحظات.</div>' +
-      '<button class="btn primary block" data-action="backup-import" type="button" style="margin-top:10px">هات النسخة من ملف</button>' +
-      '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
-      '<button class="btn ghost block" data-action="nav" data-view="drive" type="button" style="margin-top:8px">هاتها من النسخ على Drive</button>' +
+      '<button class="btn primary block" data-action="restore-open" type="button" style="margin-top:10px">رجّع نسختك</button>' +
       '</div></section>';
   }
 
@@ -401,26 +396,35 @@
 
       migrateBlock(S) +
 
+      /* One model, no two buttons for one job: a copy on the phone, a copy on
+         his account, and a copy on Drive all happen by themselves; one export
+         makes a file, and one restore takes one. */
+      /* No buttons for copying: the phone copy is taken on every change, the
+         account copy follows the same change, and Drive keeps its own. One button
+         is left — the way back in. */
       '<section class="section fade-up d1">' +
       '<div class="card">' +
-      '<div class="section-title"><span>نسخة تلقائية على Google Drive</span></div>' +
+      '<div class="section-title"><span>النسخ</span><span class="tiny muted">لوحده — من غير زرار</span></div>' +
+      phoneCopyLine(S) +
+      '<div class="kv"><span>نسخة على حسابك</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
       driveBlock() +
       '</div></section>' +
 
       '<section class="section fade-up d1">' +
       '<div class="card">' +
-      '<div class="section-title"><span>البيانات</span></div>' +
-      manualSaveBlock() +
+      '<div class="section-title"><span>الاسترجاع</span></div>' +
+      '<button class="btn block primary" data-action="restore-open" type="button">رجّع من نسخة</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">من ملف على الموبايل، أو من نسخة محفوظة على Drive. الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة.</div>' +
+      '</div></section>' +
+
+      '<section class="section fade-up d1">' +
+      '<div class="card">' +
+      '<div class="section-title"><span>ملفات ومزامنة</span></div>' +
+      '<button class="btn block ghost" data-action="nav" data-view="export" type="button">تصدير CSV</button>' +
+      '<div class="tiny muted" style="margin-top:6px">جدول للشهور والمصادر — للاطّلاع والحساب، مش نسخة احتياطية.</div>' +
       '<div class="divider"></div>' +
-      '<button class="btn block ghost" data-action="refresh" type="button">تحديث من السيرفر</button>' +
+      '<button class="btn block ghost" data-action="refresh" type="button">حدّث البيانات من حسابك</button>' +
       refreshBlock(S) +
-      '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
-      '<button class="btn block primary" data-action="backup-export" type="button" style="margin-top:8px">تصدير نسخة (JSON)</button>' +
-      '<button class="btn block ghost" data-action="backup-export-local" type="button" style="margin-top:8px">نسخة من الموبايل (بتشتغل من غير سيرفر)</button>' +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">لو السيرفر واقف أو النت مقطوع، الزرار اللي فوق بيجيب اللي متخزن على الموبايل لوحده، والملف بيقول جواه إيه اللي مش موجود فيه.</div>' +
-      '<button class="btn block ghost" data-action="backup-import" type="button" style="margin-top:8px">استرجاع من نسخة</button>' +
-      '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
-      '<div class="tiny muted" style="margin-top:8px">النسخة فيها كل حاجة: الشهور والمصادر والتفاصيل والمصاريف والزكاة والملاحظات. تقدر تنزّلها أو تبعتها لنفسك، وترجّعها على أي جهاز من «استرجاع من نسخة».</div>' +
       '<button class="btn block ghost" data-action="nav" data-view="import" type="button" style="margin-top:8px">استيراد بيانات قديمة</button>' +
       '<button class="btn block ghost" data-action="marks-manager" type="button" style="margin-top:8px">علامات الشهور</button>' +
       '</div></section>' +

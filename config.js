@@ -22,5 +22,8 @@ window.MY_INCOME_CONFIG = {
     appId: '1:632577444392:web:31d2a612de8085d157c31d'
   },
   GOOGLE_CLIENT_ID: '1085321474398-ro5be8p5uniluetgop7ounm6pebojebh.apps.googleusercontent.com',
+  /* Google sign-in for the account inside the Android app: an Android OAuth
+     client, package com.myidea.income. Public, like everything else here. */
+  ANDROID_GOOGLE_CLIENT_ID: '1085321474398-8rat0ui7k39ea3u3gptje0d90qqjjvt3.apps.googleusercontent.com',
   DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file'
 };

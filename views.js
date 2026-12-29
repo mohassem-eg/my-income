@@ -33,6 +33,11 @@
       '<button type="button" data-action="auth-mode" data-mode="in" class="' + (signup ? '' : 'on') + '">دخول</button>' +
       '<button type="button" data-action="auth-mode" data-mode="up" class="' + (signup ? 'on' : '') + '">إنشاء حساب</button>' +
       '</div>' +
+      '<button class="btn block" type="button" data-action="google-signin" style="margin-bottom:12px">' +
+      '<span style="display:inline-flex;align-items:center;gap:8px;justify-content:center">' +
+      '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.7-.4-4H24v7.5h11.9c-.2 2-1.5 5-4.4 7l6.7 5.2C42 36 45 30.6 45 24z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-6.9-5.4c-1.9 1.3-4.4 2.2-7.6 2.2-5.8 0-10.7-3.8-12.5-9.1l-7.2 5.6C7.9 41 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.5 28.4c-.5-1.4-.8-2.9-.8-4.4s.3-3 .8-4.4l-7.2-5.6C2.8 17.1 2 20.4 2 24s.8 6.9 2.3 10z"/><path fill="#EA4335" d="M24 10.5c3.2 0 6.1 1.1 8.4 3.3l6.1-6.1C34.9 4.1 29.9 2 24 2 15.4 2 7.9 7 4.3 14l7.2 5.6c1.8-5.3 6.7-9.1 12.5-9.1z"/></svg>' +
+      'الدخول بحساب جوجل</span></button>' +
+      '<div class="tiny muted center" style="margin:0 0 10px">أو بالإيميل والباسورد</div>' +
       '<form class="form" data-form="auth" novalidate>' +
       '<div class="field">' +
       '<label for="email">الإيميل</label>' +

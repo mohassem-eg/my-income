@@ -219,6 +219,22 @@
     });
   }
 
+  /* Google sign-in for the account itself: the browser hands back an ID token
+     (popup, or the system browser with a deep link in the Android app) and
+     Firebase turns it into a session. No password needed. */
+  function signInWithGoogle(idToken) {
+    if (!idToken) return Promise.reject(new Error('no_google_token'));
+    var cred = root.firebase.auth.GoogleAuthProvider.credential(idToken);
+    return auth.signInWithCredential(cred).then(function (r) { return shaped(r.user); });
+  }
+
+  function signInWithGooglePopup() {
+    var provider = new root.firebase.auth.GoogleAuthProvider();
+    provider.addScope('profile');
+    provider.addScope('email');
+    return auth.signInWithPopup(provider).then(function (r) { return shaped(r.user); });
+  }
+
   function signOut() {
     if (!auth) return Promise.resolve();
     return auth.signOut().catch(function () {});
@@ -554,6 +570,8 @@
     onChange: onChange,
     getUser: getUser,
     signIn: signIn,
+    signInWithGoogle: signInWithGoogle,
+    signInWithGooglePopup: signInWithGooglePopup,
     signUp: signUp,
     signOut: signOut,
     resetPassword: resetPassword,

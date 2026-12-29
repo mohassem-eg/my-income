@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.25';
+  var APP_VERSION = '2.10.26';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1191,6 +1191,54 @@
   /* Google Keep takes text through the phone's share sheet, not a file, so the
      summary is a short Arabic note: each source with its total, then the period
      total. Income only — expenses, zakat and month marks never enter it. */
+  /* ---------------- الدخول بحساب جوجل ---------------- */
+  /* In the browser the Google popup hands Firebase an ID token. In the Android
+     app the popup cannot open, so the sign-in goes out to the system browser and
+     comes back through the app's own link — that path needs the Android client id
+     from the console, and says so plainly until it is there. */
+  function googleSignIn() {
+    if (window.MIAndroid && window.MIAndroid.googleSignIn) {
+      var cfg = window.MY_INCOME_CONFIG || {};
+      if (!cfg.ANDROID_GOOGLE_CLIENT_ID) return Promise.reject(new Error('no_android_client'));
+      return new Promise(function (resolve, reject) {
+        window.__miGoogle = { resolve: resolve, reject: reject };
+        /* the app's own browser comes back with a one-time code; it is traded
+           here for the Google ID token Firebase wants */
+        window.__miGoogleCode = function (code, verifier, redirect, clientId) {
+          fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'client_id=' + encodeURIComponent(clientId) +
+              '&code=' + encodeURIComponent(code) +
+              '&code_verifier=' + encodeURIComponent(verifier) +
+              '&grant_type=authorization_code' +
+              '&redirect_uri=' + encodeURIComponent(redirect)
+          }).then(function (r) { return r.json(); }).then(function (t) {
+            if (!t || !t.id_token) throw new Error((t && t.error) || 'no_id_token');
+            return DB.signInWithGoogle(t.id_token);
+          }).then(function () {
+            S.authBusy = false; render();
+            if (window.__miGoogle) window.__miGoogle.resolve(true);
+          }).catch(function (err) {
+            S.authBusy = false;
+            S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
+            render();
+            if (window.__miGoogle) window.__miGoogle.reject(err);
+          });
+        };
+        window.__miGoogleFail = function (why) {
+          S.authBusy = false;
+          S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
+          render();
+          if (window.__miGoogle) window.__miGoogle.reject(new Error(why));
+        };
+        window.MIAndroid.googleSignIn(cfg.ANDROID_GOOGLE_CLIENT_ID);
+      });
+    }
+    if (!DB.signInWithGooglePopup) return Promise.reject(new Error('no_google'));
+    return DB.signInWithGooglePopup();
+  }
+
   function keepPicks() {
     var sel = S.keepSel || {};
     var out = [];
@@ -2045,6 +2093,27 @@
       case 'keep-toggle': keepToggle(d.key); break;
       case 'keep-share': keepShare(); break;
       case 'keep-copy': keepCopy(); break;
+      case 'google-signin': {
+        if (S.authBusy) break;
+        S.authError = '';
+        S.authBusy = true;
+        render();
+        googleSignIn().then(function () {
+          S.authBusy = false;
+          render();
+        }, function (err) {
+          S.authBusy = false;
+          var msg = DB.describe ? DB.describe(err) : 'مقدرتش أسجّل الدخول بجوجل.';
+          if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) msg = '';
+          if (err && err.message === 'no_android_client') {
+            msg = 'الدخول بجوجل جوّه التطبيق بيتظبط دلوقتي. استخدم الإيميل والباسورد تحت، أو افتح التطبيق من المتصفح.';
+          }
+          if (err && err.message === 'no_google') msg = 'الدخول بجوجل مش متاح في النسخة دي.';
+          S.authError = msg;
+          render();
+        });
+        break;
+      }
       case 'auth-mode': S.authMode = d.mode; S.authError = ''; render(); break;
       case 'forgot': {
         var emEl = document.getElementById('email');
@@ -2230,6 +2299,16 @@
       case 'print': window.print(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;
+      case 'restore-open': {
+        /* one way back in, and it asks where the copy is */
+        U.openSheet('رجّع من نسخة',
+          '<div class="small muted" style="line-height:1.7;margin-bottom:10px">الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.</div>' +
+          '<button class="btn block primary" data-action="backup-import" type="button">من ملف على الموبايل</button>' +
+          '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
+          '<button class="btn block ghost" data-action="drive-restore-open" type="button" style="margin-top:8px">من نسخة على Google Drive</button>');
+        break;
+      }
+      case 'drive-restore-open': U.closeSheet(); S.view = 'drive'; render(); break;
       case 'backup-import': { var bf = document.getElementById('backupFile'); if (bf) bf.click(); break; }
       case 'backup-confirm': backupRestore(); break;
       case 'src-open': S.openSource = d.id; S.openDetail = null; S.prev = 'sources'; S.view = 'source'; render(); break;
