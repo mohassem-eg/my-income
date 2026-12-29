@@ -56,7 +56,14 @@
 
   function mine(name) {
     var id = uid();
-    if (!id) return Promise.reject(new Error('not_signed_in'));
+    if (!id) {
+      /* signed out: hand back an object whose calls all reject cleanly, so a
+         screen that renders before the session is ready shows its empty state
+         instead of throwing on undefined methods */
+      var no = function () { return Promise.reject(new Error('not_signed_in')); };
+      return { get: no, add: no, doc: function () { return { get: no, set: no, update: no, delete: no }; },
+               where: function () { return { get: no, orderBy: function () { return { get: no }; } }; } };
+    }
     return db.collection('apps').doc(APP).collection('users').doc(id).collection(name);
   }
 
