@@ -277,16 +277,19 @@
         /* the phone keeps the server's own rows, and what is still waiting is
            laid on top of them — so a write made a second ago never disappears
            because a read came back without it yet */
-        OFFLINE.putCache('income_sources', out.sources);
-        OFFLINE.putCache('source_details', out.details);
-        OFFLINE.putCache('income_entries', out.entries);
-        OFFLINE.putCache('month_marks', out.marks);
-        OFFLINE.putCache('month_expenses', out.expenses);
+        /* what is still waiting goes into the phone's copy too, not only into
+           the screen: a server answer taken mid-flush is a partial one, and the
+           next offline open must not inherit that gap */
         out.sources = OFFLINE.applyQueue('income_sources', out.sources);
         out.details = OFFLINE.applyQueue('source_details', out.details);
         out.entries = OFFLINE.applyQueue('income_entries', out.entries);
         out.marks = OFFLINE.applyQueue('month_marks', out.marks);
         out.expenses = OFFLINE.applyQueue('month_expenses', out.expenses);
+        OFFLINE.putCache('income_sources', out.sources);
+        OFFLINE.putCache('source_details', out.details);
+        OFFLINE.putCache('income_entries', out.entries);
+        OFFLINE.putCache('month_marks', out.marks);
+        OFFLINE.putCache('month_expenses', out.expenses);
       }
       return out;
     }).catch(function (err) {
