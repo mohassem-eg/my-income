@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.26';
+  var APP_VERSION = '2.10.27';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1191,6 +1191,74 @@
   /* Google Keep takes text through the phone's share sheet, not a file, so the
      summary is a short Arabic note: each source with its total, then the period
      total. Income only — expenses, zakat and month marks never enter it. */
+  /* ---------------- من السيرفر القديم ---------------- */
+  /* His rows from before the move live on Supabase under his own login. This
+     reads them with the public key that already ships in the app, signs in with
+     the account he already had, and pushes them through the same import path the
+     file restore uses. Nothing is written to Supabase. */
+  function oldServerSheet(error) {
+    var CFG = window.MY_INCOME_CONFIG || {};
+    var has = !!(window.supabase && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
+    U.openSheet('هات بياناتك من السيرفر القديم',
+      (error ? '<div class="notice warn">' + U.esc(error) + '</div>' : '') +
+      '<div class="small muted" style="line-height:1.7;margin-bottom:10px">' +
+      'اكتب الإيميل والباسورد اللي كنت بتدخل بيهم على النسخة القديمة. البيانات بتتقرأ مرة واحدة وتتحفظ في حسابك الجديد — ومش بيتغيّر أي حاجة على السيرفر القديم.</div>' +
+      (has ? '' : '<div class="notice warn">إعدادات السيرفر القديم مش موجودة في النسخة دي.</div>') +
+      '<div class="field"><label for="oldEmail">الإيميل القديم</label>' +
+      '<input id="oldEmail" type="email" inputmode="email" dir="ltr" autocomplete="username" placeholder="name@example.com"></div>' +
+      '<div class="field"><label for="oldPass">الباسورد القديم</label>' +
+      '<input id="oldPass" type="password" dir="ltr" autocomplete="current-password" placeholder="••••••"></div>' +
+      '<button class="btn block primary" data-action="old-server-pull" type="button"' + (has ? '' : ' disabled') + '>هات البيانات</button>');
+  }
+
+  function oldServerPull() {
+    var CFG = window.MY_INCOME_CONFIG || {};
+    var em = (document.getElementById('oldEmail') || {}).value || '';
+    var pw = (document.getElementById('oldPass') || {}).value || '';
+    em = String(em).trim();
+    if (!em || !pw) return Promise.resolve(oldServerSheet('اكتب الإيميل والباسورد.'));
+    var sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    U.openSheet('بجيب البيانات…', '<div class="small muted">بستنى السيرفر القديم…</div>');
+    return sb.auth.signInWithPassword({ email: em, password: pw }).then(function (r) {
+      if (r && r.error) throw new Error(r.error.message || 'signin_failed');
+      var order = C.RESTORE_ORDER;
+      var got = {};
+      return order.reduce(function (chain, table) {
+        return chain.then(function () {
+          return sb.from(table).select('*').then(function (res) {
+            if (res && res.error) throw new Error(table + ': ' + (res.error.message || 'read_failed'));
+            got[table] = (res && res.data) || [];
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        var total = order.reduce(function (n, t) { return n + got[t].length; }, 0);
+        if (!total) throw new Error('empty');
+        return order.reduce(function (chain, table) {
+          return chain.then(function () { return DB.importRows(table, got[table]); });
+        }, Promise.resolve()).then(function () {
+          return sb.auth.signOut().catch(function () {});
+        }).then(function () {
+          return loadData(true);
+        }).then(function () {
+          var lines = order.filter(function (t) { return got[t].length; }).map(function (t) {
+            return '<div class="kv"><span>' + t + '</span><span>' + got[t].length + '</span></div>';
+          }).join('');
+          U.openSheet('وصلت البيانات',
+            '<div class="notice">اتنقلت ' + total + ' سجل من السيرفر القديم لحسابك الجديد، واتأكدت إنها موجودة.</div>' + lines +
+            '<button class="btn block primary" data-action="close-sheet" type="button" style="margin-top:10px">تمام</button>');
+        });
+      });
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      var arabic = /invalid login|invalid_credentials|400/i.test(msg)
+        ? 'الإيميل أو الباسورد مش صح على السيرفر القديم.'
+        : /empty/.test(msg)
+          ? 'الحساب ده مفيهوش بيانات على السيرفر القديم.'
+          : 'مقدرتش أجيب البيانات: ' + msg.slice(0, 120);
+      oldServerSheet(arabic);
+    });
+  }
+
   /* ---------------- الدخول بحساب جوجل ---------------- */
   /* In the browser the Google popup hands Firebase an ID token. In the Android
      app the popup cannot open, so the sign-in goes out to the system browser and
@@ -2305,10 +2373,15 @@
           '<div class="small muted" style="line-height:1.7;margin-bottom:10px">الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.</div>' +
           '<button class="btn block primary" data-action="backup-import" type="button">من ملف على الموبايل</button>' +
           '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
-          '<button class="btn block ghost" data-action="drive-restore-open" type="button" style="margin-top:8px">من نسخة على Google Drive</button>');
+          '<button class="btn block ghost" data-action="drive-restore-open" type="button" style="margin-top:8px">من نسخة على Google Drive</button>' +
+          '<div class="divider" style="margin:12px 0"></div>' +
+          '<button class="btn block ghost" data-action="old-server-open" type="button">من السيرفر القديم</button>' +
+          '<div class="tiny muted" style="margin-top:6px;line-height:1.7">بيجيب اللي كان على Supabase بحسابك القديم — قراءة بس، ومش بيغيّر حاجة هناك.</div>');
         break;
       }
       case 'drive-restore-open': U.closeSheet(); S.view = 'drive'; render(); break;
+      case 'old-server-open': oldServerSheet(); break;
+      case 'old-server-pull': oldServerPull(); break;
       case 'backup-import': { var bf = document.getElementById('backupFile'); if (bf) bf.click(); break; }
       case 'backup-confirm': backupRestore(); break;
       case 'src-open': S.openSource = d.id; S.openDetail = null; S.prev = 'sources'; S.view = 'source'; render(); break;

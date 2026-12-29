@@ -422,6 +422,9 @@
     if (offlineOn()) {
       var row = clean(patch);
       row.updated_at = new Date().toISOString();
+      /* the change has to go through the queue like any other write, or it is
+         only in the answer and never on the phone or the server */
+      OFFLINE.write('income_entries', String(id), 'set', row);
       return Promise.resolve(withId('income_entries', String(id), row));
     }
     return mine('income_entries').doc(String(id)).set(clean(patch), { merge: true })
@@ -433,6 +436,7 @@
     if (offlineOn()) {
       var row = clean(patch);
       row.updated_at = new Date().toISOString();
+      OFFLINE.write('income_sources', String(id), 'set', row);
       return Promise.resolve(withId('income_sources', String(id), row));
     }
     return mine('income_sources').doc(String(id)).set(clean(patch), { merge: true })
