@@ -24,6 +24,14 @@ var Drive = (function () {
   }
   function on(fn) { listeners.push(fn); }
 
+  /* a Drive token for the update check: same sign-in, no new consent screen.
+     In the Android app the token was handed over by the account picker, so this
+     simply returns it. */
+  function tokenFor(interactive) {
+    if (token && token.exp > Date.now() + 60000) return Promise.resolve(token.value);
+    return requestToken(!!interactive, !interactive);
+  }
+
   function status() {
     return {
       connected: !!state.connected,
@@ -386,6 +394,7 @@ var Drive = (function () {
     on: on,
     status: status,
     available: available,
+    token: tokenFor,
     connect: connect,
     adoptToken: adoptToken,
     disconnect: disconnect,
