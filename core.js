@@ -306,12 +306,21 @@
     var months = monthlyTotals(entries, year);
     var income = months[month - 1] ? months[month - 1].total : null;
     var expense = expenseOf(expenses, year, month);
+    /* each source's own total in that month, so a screen can list them */
+    var bySource = {};
+    (entries || []).forEach(function (e) {
+      var d = String((e && e.entry_date) || '');
+      if (+d.slice(0, 4) !== +year || +d.slice(5, 7) !== +month) return;
+      var k = String(e.source_id);
+      bySource[k] = round2((bySource[k] || 0) + num(e.amount));
+    });
     return {
       year: +year, month: +month,
       income: income,
       expense: expense,
       net: netOf(income, expense),
-      entryCount: months[month - 1] ? months[month - 1].count : 0
+      entryCount: months[month - 1] ? months[month - 1].count : 0,
+      bySource: bySource
     };
   }
 

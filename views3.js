@@ -272,7 +272,7 @@
     }
 
     /* the same breakdown for the month he is in: each source and its share */
-    var ms = C.monthSummary(S.entries, S.sources, S.expenses, S.monthView.year, S.monthView.month);
+    var ms = C.monthSummary(S.entries, S.expenses, S.monthView.year, S.monthView.month);
     var mRows = (S.sources || []).map(function (s) {
       return { s: s, total: (ms.bySource && ms.bySource[String(s.id)]) || 0 };
     }).filter(function (r) { return r.total > 0; }).sort(function (a, b) { return b.total - a.total; });
@@ -500,7 +500,7 @@
   /* The opening screen he asked for: one coloured box per section. Bright and
      simple; the numbers come from the same data the sections use. */
   function landingView(S) {
-    var st = C.monthSummary(S.entries, S.sources, S.expenses, S.monthView.year, S.monthView.month);
+    var st = C.monthSummary(S.entries, S.expenses, S.monthView.year, S.monthView.month);
     var ex = C.expenseBoard((S.expItems && S.expItems.items) || [], S.monthView.year, S.monthView.month);
     var z = S.zakat || { years: [], payments: [], entries: [] };
     var zs = C.zakatSummary(z.years, z.payments, S.zakatYear || new Date().getFullYear(),
