@@ -261,9 +261,17 @@
 
   function renderBanners() {
     var out = '';
+    var sync = (S.user && DB.syncState) ? DB.syncState() : null;
+    if (S.user && sync && sync.state === 'offline') {
+      out += '<div class="banner warn">أوفلاين — أي تعديل بيتحفظ على الموبايل وبيظهر زي ما هو، وهيروح للسيرفر لوحده أول ما النت يرجع' +
+        (sync.pending ? ' (فيه ' + sync.pending + ' تعديل مستني)' : '') + '.</div>';
+    } else if (S.user && sync && sync.pending) {
+      out += '<div class="banner">فيه ' + sync.pending + ' تعديل مستني الرفع على السيرفر…</div>';
+    } else if (S.user && sync) {
+      out += '<div class="sync-pill">متزامن</div>';
+    }
     if (S.user && !online()) {
-      out += '<div class="banner warn">أوفلاين — التعديلات مش هتتحفظ لحد ما النت يرجع.' +
-        (S.loadedAt ? ' اللي شايفه من آخر مزامنة ' + U.ago(S.loadedAt) + '.' : '') + '</div>';
+      /* the line above already says it */
     } else if (S.user && S.status === 'stale') {
       out += '<div class="banner warn">مش قادر أحدّث من السيرفر' +
         (S.errorText ? ': ' + U.esc(S.errorText) : '') +
@@ -323,6 +331,15 @@
         startSession(session.user);
       }
     });
+    if (DB.onSync) {
+      var wasPending = 0;
+      DB.onSync(function (st) {
+        renderBanners();
+        /* everything waiting has gone up: take the server's word for the rows */
+        if (st && st.state === 'synced' && wasPending && S.user) { wasPending = 0; loadData(); }
+        if (st && st.pending) wasPending = st.pending;
+      });
+    }
     DB.getUser().then(function (user) {
       if (user) startSession(user);
       else { S.status = 'auth'; render(); }
@@ -334,7 +351,9 @@
     });
     window.addEventListener('online', function () {
       renderBanners();
-      if (S.user) flushOffline().then(function () { return loadData(); });
+      if (!S.user) return;
+      var push = (DB.flush ? DB.flush() : Promise.resolve());
+      push.then(function () { return flushOffline(); }).then(function () { return loadData(); });
     });
     window.addEventListener('offline', function () { renderBanners(); });
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installPrompt = e; });

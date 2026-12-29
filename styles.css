@@ -855,3 +855,6 @@ input.ml-amt{
   .seg button{background:#fff!important;color:#000!important}
   .seg button.on{background:#000!important;color:#fff!important}
 }
+
+/* the sync state, said plainly and quietly */
+.sync-pill{display:inline-block;margin:0 0 8px;padding:3px 10px;border-radius:999px;background:rgba(123,216,143,.12);color:#7BD88F;font-size:11.5px;letter-spacing:.2px}

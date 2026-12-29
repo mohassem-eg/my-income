@@ -112,12 +112,72 @@
     auth = root.firebase.auth(app);
     auth.onAuthStateChanged(function (user) {
       var session = user ? { user: { id: user.uid, email: user.email } } : null;
+      if (user) { try { startOffline(); } catch (e) {} }
       listeners.forEach(function (fn) {
         try { fn(user ? 'SIGNED_IN' : 'SIGNED_OUT', session); } catch (e) {}
       });
     });
     return !!db;
   }
+
+  /* ---------------- offline first ---------------- */
+  /* Every write lands on the phone first (offline.js), shows at once, and goes
+     up when the connection is back. Without that module the app keeps the plain
+     direct-to-server behaviour, which is what the node tests run against. */
+  var OFFLINE = root.Offline || null;
+
+  function storage() {
+    return {
+      get: function (k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } },
+      set: function (k, v) { try { root.localStorage.setItem(k, v); } catch (e) {} }
+    };
+  }
+
+  function offlineOn() { return !!(OFFLINE && OFFLINE.init && uid()); }
+
+  function startOffline() {
+    if (!OFFLINE || !uid()) return null;
+    OFFLINE.init({
+      uid: uid(),
+      storage: storage(),
+      online: function () { return root.navigator ? root.navigator.onLine !== false : true; },
+      hooks: {
+        set: function (table, id, data) {
+          return mine(table).doc(String(id)).set(clean(data), { merge: true });
+        },
+        remove: function (table, id) {
+          return mine(table).doc(String(id)).delete();
+        },
+        serverGet: function (table, id) {
+          return mine(table).doc(String(id)).get().then(function (doc) {
+            return doc && doc.exists ? withId(table, doc.id, doc.data()) : null;
+          }).catch(function () { return null; });
+        },
+        /* the version that lost is kept, never thrown away */
+        saveRevision: function (table, id, row) {
+          var stamp = String((row && row.updated_at) || new Date().toISOString()).replace(/[^0-9]/g, '');
+          return mine('revisions').doc(table + '_' + id + '_' + stamp)
+            .set({ table: table, row_id: String(id), row: row || {}, kept_at: new Date().toISOString() }, { merge: true })
+            .catch(function () { return null; });
+        }
+      }
+    });
+    /* anything left over from the last time the app was open goes up now */
+    setTimeout(function () { if (OFFLINE.status && OFFLINE.status().pending) OFFLINE.flush(); }, 0);
+    return OFFLINE;
+  }
+
+  function flush() {
+    if (!OFFLINE || !OFFLINE.flush) return Promise.resolve(0);
+    return OFFLINE.flush();
+  }
+
+  function syncState() {
+    if (!OFFLINE || !OFFLINE.status) return { state: 'synced', pending: 0 };
+    return OFFLINE.status();
+  }
+
+  function onSync(fn) { if (OFFLINE && OFFLINE.on) OFFLINE.on(fn); }
 
   function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
 
@@ -161,6 +221,23 @@
 
   /* ---------------- reads ---------------- */
 
+  /* What the phone already has, with everything still waiting applied on top. */
+  function cached() {
+    if (!OFFLINE || !OFFLINE.rows) return null;
+    var out = {
+      sources: OFFLINE.applyQueue('income_sources', OFFLINE.rows('income_sources')),
+      details: OFFLINE.applyQueue('source_details', OFFLINE.rows('source_details')),
+      entries: OFFLINE.applyQueue('income_entries', OFFLINE.rows('income_entries')),
+      marks: OFFLINE.applyQueue('month_marks', OFFLINE.rows('month_marks')),
+      expenses: OFFLINE.applyQueue('month_expenses', OFFLINE.rows('month_expenses')),
+      loadedAt: new Date().toISOString(),
+      ms: 0,
+      fromCache: true
+    };
+    return (out.sources.length || out.entries.length || out.details.length ||
+      out.marks.length || out.expenses.length || (OFFLINE.status && OFFLINE.status().at)) ? out : null;
+  }
+
   function load() {
     var started = Date.now();
     return Promise.all([
@@ -170,7 +247,7 @@
       mine('month_marks').get(),
       mine('month_expenses').get()
     ]).then(function (r) {
-      return {
+      var out = {
         sources: docsToRows('income_sources', r[0], 'sort_order'),
         details: docsToRows('source_details', r[1], 'sort_order'),
         entries: docsToRows('income_entries', r[2], 'entry_date', 'desc'),
@@ -179,6 +256,27 @@
         loadedAt: new Date().toISOString(),
         ms: Date.now() - started
       };
+      if (OFFLINE && OFFLINE.putCache) {
+        /* the phone keeps the server's own rows, and what is still waiting is
+           laid on top of them — so a write made a second ago never disappears
+           because a read came back without it yet */
+        OFFLINE.putCache('income_sources', out.sources);
+        OFFLINE.putCache('source_details', out.details);
+        OFFLINE.putCache('income_entries', out.entries);
+        OFFLINE.putCache('month_marks', out.marks);
+        OFFLINE.putCache('month_expenses', out.expenses);
+        out.sources = OFFLINE.applyQueue('income_sources', out.sources);
+        out.details = OFFLINE.applyQueue('source_details', out.details);
+        out.entries = OFFLINE.applyQueue('income_entries', out.entries);
+        out.marks = OFFLINE.applyQueue('month_marks', out.marks);
+        out.expenses = OFFLINE.applyQueue('month_expenses', out.expenses);
+      }
+      return out;
+    }).catch(function (err) {
+      /* no connection: the rows on the phone are the truth he sees */
+      var local = offlineOn() ? cached() : null;
+      if (local) return local;
+      throw err;
     });
   }
 
@@ -241,6 +339,13 @@
     var id = keyOf(table, row);
     var data = clean(row);
     data.user_id = uid();
+    if (offlineOn()) {
+      /* stamped here, so the newer change can be told apart from the older one
+         on any device */
+      if (!data.updated_at) data.updated_at = new Date().toISOString();
+      OFFLINE.write(table, id, 'set', data);
+      return Promise.resolve(withId(table, id, data));
+    }
     var merge = !(opts && opts.replace);
     return mine(table).doc(id).set(data, { merge: merge }).then(function () {
       return withId(table, id, data);
@@ -252,18 +357,32 @@
   function addDetail(row) { return writeRow('source_details', row); }
 
   function updateEntry(id, patch) {
+    if (offlineOn()) {
+      var row = clean(patch);
+      row.updated_at = new Date().toISOString();
+      return Promise.resolve(withId('income_entries', String(id), row));
+    }
     return mine('income_entries').doc(String(id)).set(clean(patch), { merge: true })
       .then(function () { return mine('income_entries').doc(String(id)).get(); })
       .then(function (doc) { return withId('income_entries', doc.id, doc.data()); });
   }
 
   function updateSource(id, patch) {
+    if (offlineOn()) {
+      var row = clean(patch);
+      row.updated_at = new Date().toISOString();
+      return Promise.resolve(withId('income_sources', String(id), row));
+    }
     return mine('income_sources').doc(String(id)).set(clean(patch), { merge: true })
       .then(function () { return mine('income_sources').doc(String(id)).get(); })
       .then(function (doc) { return withId('income_sources', doc.id, doc.data()); });
   }
 
   function removeDoc(table, id) {
+    if (offlineOn()) {
+      OFFLINE.write(table, String(id), 'delete');
+      return Promise.resolve(true);
+    }
     return mine(table).doc(String(id)).delete().then(function () { return true; });
   }
 
@@ -420,6 +539,9 @@
     saveMark: saveMark,
     deleteMark: deleteMark,
     describe: describe,
+    flush: flush,
+    syncState: syncState,
+    onSync: onSync,
     rawError: rawError
   };
 
