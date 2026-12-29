@@ -31,10 +31,12 @@ window.MY_INCOME_CONFIG = {
   ANDROID_GOOGLE_CLIENT_ID: '632577444392-og14ardqr8esshgc6jvi3204rm7bas7m.apps.googleusercontent.com',
   FIREBASE_GOOGLE_WEB_CLIENT_ID: '632577444392-oeee0mi4at4hn4s1jqoc5i8p0aas726k.apps.googleusercontent.com',
   GOOGLE_CLIENT_ID: '632577444392-oeee0mi4at4hn4s1jqoc5i8p0aas726k.apps.googleusercontent.com',
-  /* drive.file: the backups the app makes itself. drive.readonly: the one update
-     file it reads in his own Drive. Nothing is written with the second. */
-  DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly',
+  /* drive.file only: the backups the app makes itself. Updates come from the
+     public feed below, not from anyone's Drive. */
+  DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file',
+  /* where the app looks for a newer build of its own variant */
+  UPDATE_FEED: 'feed.json',
   /* which build this is, so the app can tell whether Drive holds a newer one */
   BUILD_VARIANT: 'personal',
-  BUILD_NUMBER: 10
+  BUILD_NUMBER: 11
 };

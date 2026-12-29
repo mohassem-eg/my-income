@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.12.0';
+  var APP_VERSION = '2.13.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1412,12 +1412,12 @@
   /* The update path for the personal build: one file in his own Drive, read with
      the sign-in he already has. It never offers the public build. */
   function updateOfferSheet(res) {
-    var m = res && res.manifest;
+    var m = res && res.entry;
     if (!m) return;
     U.openSheet('فيه نسخة أحدث',
-      '<div class="notice">النسخة الجديدة ' + U.esc(String(m.version || '')) + ' (' + U.esc(String(m.versionCode || '')) + ') موجودة في Drive بتاعك.' +
+      '<div class="notice">النسخة الجديدة ' + U.esc(String(m.version || '')) + ' (' + U.esc(String(m.versionCode || '')) + ') نزلت على الموقع.' +
       (m.notes ? '<br><br>' + U.esc(String(m.notes)) : '') + '</div>' +
-      '<div class="tiny muted" style="margin-bottom:10px">نفس النسخة الشخصية — مش النسخة العامة.</div>' +
+      '<div class="tiny muted" style="margin-bottom:10px">نفس النسخة بتاعتك — التنزيل من نفس المكان اللي الكل بيحدّث منه.</div>' +
       '<button class="btn primary block" data-action="do-update" type="button">نزّل وثبّت</button>' +
       '<button class="btn ghost block" data-action="close-sheet" type="button">بعدين</button>');
   }
@@ -1429,7 +1429,7 @@
       S.updateOffer = res && res.action === 'offer' ? res : null;
       if (S.view === 'settings') render();
       if (res && res.action === 'refuse' && interactive) {
-        U.toast('الملف اللي في Drive نسخة عامة، ومش هتتنزّل على النسخة الشخصية.', 'bad');
+        U.toast('النسخة اللي على الموقع مش نسخة التطبيق دي، ومش هتتنزّل.', 'bad');
         return;
       }
       if (res && res.action === 'offer' && interactive) updateOfferSheet(res);
@@ -1439,15 +1439,15 @@
 
   function doUpdate() {
     var res = S.updateOffer;
-    if (!res || !res.manifest) return;
+    if (!res || !res.entry) return;
     if (!(window.MIAndroid && window.MIAndroid.installApk)) {
       U.toast('التنزيل والتثبيت من التطبيق نفسه بس.', 'bad');
       return;
     }
     U.closeSheet();
     U.toast('بنزّل النسخة…');
-    Update.download(res.manifest).then(function (b64) {
-      window.MIAndroid.installApk(b64, 'my-income-' + String(res.manifest.version || 'update') + '.apk');
+    Update.download(res.entry).then(function (b64) {
+      window.MIAndroid.installApk(b64, 'my-income-' + String(res.entry.version || 'update') + '.apk');
     }).catch(function () { U.toast('التنزيل مكمّلش. جرّب تاني.', 'bad'); });
   }
 

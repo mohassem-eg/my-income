@@ -437,9 +437,9 @@
       '<div class="card">' +
       '<div class="section-title"><span>التطبيق</span></div>' +
       '<button class="btn block ghost" data-action="check-update" type="button">تحقق من وجود تحديث</button>' +
-      (S.updateOffer && S.updateOffer.manifest
-        ? '<div class="notice" style="margin-top:8px">فيه نسخة أحدث (' + esc(String(S.updateOffer.manifest.version || '')) + ') في Drive بتاعك — نفس النسخة الشخصية.<br><button class="btn primary block" data-action="do-update" type="button" style="margin-top:8px">نزّل وثبّت</button></div>'
-        : '<div class="tiny muted" style="margin-top:6px">التحديث بيتشال من ملف في Drive بتاعك، بنفس حساب جوجل. مش بيجي من أي لينك عام.</div>') +
+      (S.updateOffer && S.updateOffer.entry
+        ? '<div class="notice" style="margin-top:8px">فيه نسخة أحدث (' + esc(String(S.updateOffer.entry.version || '')) + ') على الموقع.<br><button class="btn primary block" data-action="do-update" type="button" style="margin-top:8px">نزّل وثبّت</button></div>'
+        : '<div class="tiny muted" style="margin-top:6px">التحديث بيتنزّل من نفس المكان اللي كل نسخة بتحدّث منه، وبيتثبّت بمثبّت أندرويد.</div>') +
       '<div class="kv"><span>الإصدار</span><span>' + esc(S.version || '1.0.0') + '</span></div>' +
       '<div class="kv"><span>العملة</span><span>جنيه مصري (EGP)</span></div>' +
       '<div class="notice" style="margin-top:10px;line-height:1.8">' +
