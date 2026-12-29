@@ -24,6 +24,11 @@ window.MY_INCOME_CONFIG = {
   /* The Web client id of the Firebase project (assem-apps). The in-app account
      picker asks Google for an ID token addressed to THIS client, and Firebase
      accepts it only if the client belongs to the same project as the app. */
+  /* This app's own Android client in assem-apps (package com.myidea.income and
+     the keystore's SHA-1). Google matches the app by package + fingerprint, so
+     the picker is not given this value; it is recorded here so the app and its
+     project stay paired on paper. */
+  ANDROID_GOOGLE_CLIENT_ID: '632577444392-og14ardqr8esshgc6jvi3204rm7bas7m.apps.googleusercontent.com',
   FIREBASE_GOOGLE_WEB_CLIENT_ID: '632577444392-oeee0mi4at4hn4s1jqoc5i8p0aas726k.apps.googleusercontent.com',
   GOOGLE_CLIENT_ID: '632577444392-oeee0mi4at4hn4s1jqoc5i8p0aas726k.apps.googleusercontent.com',
   DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file'
