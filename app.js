@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.13.1';
+  var APP_VERSION = '2.14.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1302,155 +1302,6 @@
      app the popup cannot open, so the sign-in goes out to the system browser and
      comes back through the app's own link — that path needs the Android client id
      from the console, and says so plainly until it is there. */
-  /* The Google return is installed once, at startup, not when the button is
-     pressed. Android can reload the page while the consent is open (memory, a
-     restart, the activity coming back), and the one-time code that comes back
-     has to be picked up on the fresh page too — otherwise the app lands on the
-     sign-in screen and says nothing. */
-  var googleWait = null;
-  var googleWatch = null;
-
-  function googleTrade(code, verifier, redirect, clientId) {
-    return fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'client_id=' + encodeURIComponent(clientId) +
-        '&code=' + encodeURIComponent(code) +
-        '&code_verifier=' + encodeURIComponent(verifier) +
-        '&grant_type=authorization_code' +
-        '&redirect_uri=' + encodeURIComponent(redirect)
-    }).then(function (r) { return r.json(); }).then(function (t) {
-      if (!t || !t.id_token) throw new Error((t && t.error) || 'no_id_token');
-      return DB.signInWithGoogle(t.id_token);
-    });
-  }
-
-  function installGoogleReturn() {
-    /* Google's own account picker inside the app: the ID token comes back from
-       the native side, no browser and no consent page involved. */
-    window.__miGoogleToken = function (idToken, driveToken, email) {
-      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
-      S.authBusy = true; S.authError = null; render();
-      DB.signInWithGoogle(idToken).then(function () {
-        S.authBusy = false;
-        if (driveToken && window.Drive && Drive.adoptToken) Drive.adoptToken(driveToken, 3300);
-        render();
-        if (googleWait) googleWait.resolve(true);
-      }).catch(function (err) {
-        S.authBusy = false;
-        S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
-        render();
-        if (err && typeof err === 'object') err.miGoogle = true;
-        if (googleWait) googleWait.reject(err);
-      });
-    };
-    window.__miGoogleCode = function (code, verifier, redirect, clientId) {
-      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
-      S.authBusy = true; S.authError = null; render();
-      googleTrade(code, verifier, redirect, clientId).then(function () {
-        S.authBusy = false; render();
-        if (googleWait) googleWait.resolve(true);
-      }).catch(function (err) {
-        S.authBusy = false;
-        S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
-        render();
-        if (err && typeof err === 'object') err.miGoogle = true;
-        if (googleWait) googleWait.reject(err);
-      });
-    };
-    window.__miGoogleFail = function (why) {
-      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
-      S.authBusy = false;
-      if (why === 'app_not_registered') {
-        S.authError = 'الدخول بجوجل مش متفعّل في النسخة دي لحد ما يتسجّل التطبيق عند جوجل. استخدم الإيميل والباسورد دلوقتي.';
-      } else if (why === 'picker_cancelled' || why === '12501') {
-        S.authError = 'الدخول بجوجل اتلغى. جرّب تاني في أي وقت.';
-      } else {
-        S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
-      }
-      render();
-      var e = new Error(why); e.miGoogle = true;
-      if (googleWait) googleWait.reject(e);
-    };
-  }
-
-  function googleSignIn() {
-    /* If the native side never answers, the screen must say so instead of
-       sitting there: a tap that does nothing is the worst of the three. */
-    if (googleWatch) clearTimeout(googleWatch);
-    googleWatch = setTimeout(function () {
-      if (!S.authBusy) return;
-      S.authBusy = false;
-      S.authError = 'جوجل ماردش. جرّب تاني، ولو نفس الحكاية استخدم الإيميل والباسورد.';
-      render();
-    }, 2500);
-    if (window.MIAndroid && window.MIAndroid.googleSignIn) {
-      var cfg = window.MY_INCOME_CONFIG || {};
-      /* the picker asks Google for an ID token addressed to the Web client of
-         the Firebase project; the Android client is matched by package + keystore */
-      var webClient = cfg.FIREBASE_GOOGLE_WEB_CLIENT_ID || cfg.GOOGLE_CLIENT_ID;
-      if (!webClient) return Promise.reject(new Error('no_google_client'));
-      return new Promise(function (resolve, reject) {
-        googleWait = { resolve: resolve, reject: reject };
-        S.authBusy = true; S.authError = null; render();
-        window.MIAndroid.googleSignIn(webClient);
-      });
-    }
-    /* Inside an Android WebView Google refuses its own consent screen, so the
-       popup is never tried there: without the app's bridge there is no way to
-       finish, and a plain Arabic line beats Google's error page. */
-    if (/; wv\)/.test(navigator.userAgent || '')) {
-      S.authError = 'الدخول بجوجل لازم من التطبيق نفسه. افتح تطبيق My Income and Zakat وجرّب من هناك.';
-      render();
-      var e2 = new Error('needs_app'); e2.miGoogle = true;
-      return Promise.reject(e2);
-    }
-    if (!DB.signInWithGooglePopup) return Promise.reject(new Error('no_google'));
-    return DB.signInWithGooglePopup();
-  }
-
-  /* The update path for the personal build: one file in his own Drive, read with
-     the sign-in he already has. It never offers the public build. */
-  function updateOfferSheet(res) {
-    var m = res && res.entry;
-    if (!m) return;
-    U.openSheet('فيه نسخة أحدث',
-      '<div class="notice">النسخة الجديدة ' + U.esc(String(m.version || '')) + ' (' + U.esc(String(m.versionCode || '')) + ') نزلت على الموقع.' +
-      (m.notes ? '<br><br>' + U.esc(String(m.notes)) : '') + '</div>' +
-      '<div class="tiny muted" style="margin-bottom:10px">نفس النسخة بتاعتك — التنزيل من نفس المكان اللي الكل بيحدّث منه.</div>' +
-      '<button class="btn primary block" data-action="do-update" type="button">نزّل وثبّت</button>' +
-      '<button class="btn ghost block" data-action="close-sheet" type="button">بعدين</button>');
-  }
-
-  function checkUpdate(interactive) {
-    if (!window.Update) return;
-    if (interactive) U.toast('بشوف فيه تحديث…');
-    Update.check({ interactive: !!interactive }).then(function (res) {
-      S.updateOffer = res && res.action === 'offer' ? res : null;
-      if (S.view === 'settings') render();
-      if (res && res.action === 'refuse' && interactive) {
-        U.toast('النسخة اللي على الموقع مش نسخة التطبيق دي، ومش هتتنزّل.', 'bad');
-        return;
-      }
-      if (res && res.action === 'offer' && interactive) updateOfferSheet(res);
-      if (res && res.action === 'none' && interactive) U.toast('إنت على آخر نسخة.', 'good');
-    });
-  }
-
-  function doUpdate() {
-    var res = S.updateOffer;
-    if (!res || !res.entry) return;
-    if (!(window.MIAndroid && window.MIAndroid.installApk)) {
-      U.toast('التنزيل والتثبيت من التطبيق نفسه بس.', 'bad');
-      return;
-    }
-    U.closeSheet();
-    U.toast('بنزّل النسخة…');
-    Update.download(res.entry).then(function (b64) {
-      window.MIAndroid.installApk(b64, 'my-income-' + String(res.entry.version || 'update') + '.apk');
-    }).catch(function () { U.toast('التنزيل مكمّلش. جرّب تاني.', 'bad'); });
-  }
-
   function keepPicks() {
     var sel = S.keepSel || {};
     var out = [];
@@ -2305,50 +2156,6 @@
       case 'keep-toggle': keepToggle(d.key); break;
       case 'keep-share': keepShare(); break;
       case 'keep-copy': keepCopy(); break;
-      case 'google-signin': {
-        if (S.authBusy && !S.authError) { S.authBusy = false; }
-        S.authError = '';
-        S.authBusy = true;
-        render();
-        googleSignIn().then(function () {
-          S.authBusy = false;
-          render();
-        }, function (err) {
-          S.authBusy = false;
-          /* the Google paths set their own Arabic line already */
-          if (err && err.miGoogle) { render(); return; }
-          var msg = DB.describe ? DB.describe(err) : 'مقدرتش أسجّل الدخول بجوجل.';
-          if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) msg = '';
-          if (err && err.message === 'no_android_client') {
-            msg = 'الدخول بجوجل جوّه التطبيق بيتظبط دلوقتي. استخدم الإيميل والباسورد تحت، أو افتح التطبيق من المتصفح.';
-          }
-          if (err && err.message === 'no_google') msg = 'الدخول بجوجل مش متاح في النسخة دي.';
-          S.authError = msg;
-          render();
-        });
-        break;
-      }
-      case 'auth-mode': S.authMode = d.mode; S.authError = ''; render(); break;
-      case 'forgot': {
-        var emEl = document.getElementById('email');
-        var em = (emEl && emEl.value || S.authEmail || '').trim();
-        if (!em || em.indexOf('@') === -1) {
-          S.authError = 'اكتب إيميلك فوق الأول، وبعدين دوس «نسيت الباسورد؟».';
-          render();
-          break;
-        }
-        S.authError = '';
-        DB.resetPassword(em, location.origin + location.pathname).then(function () {
-          S.authError = 'بعتنالك إيميل فيه رابط تغيير الباسورد على ' + em + '. بص في الـ Spam كمان لو مش لاقيه.';
-          render();
-        }).catch(function (err) {
-          /* the Google paths set their own Arabic line; a mapped email/password
-             message would be wrong for them */
-          if (!err || !err.miGoogle) S.authError = DB.describe(err);
-          render();
-        });
-        break;
-      }
       case 'toggle-source': {
         var id = String(d.source);
         var i = S.hidden.indexOf(id);
@@ -2655,7 +2462,6 @@
   /* ------------------------------------------------------------------ start */
   /* the automatic Drive copy rides on db.js writes; a failure there never
      touches a save, it only shows a quiet line in الإعدادات */
-  installGoogleReturn();
   setTimeout(function () { if (window.Update) checkUpdate(false); }, 6000);
   if (window.Drive) {
     Drive.init({ backupPayload: backupPayload });

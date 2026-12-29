@@ -323,13 +323,35 @@ var Drive = (function () {
 
   function connect() {
     /* In the Android app the page is a file:// page, so a Google redirect has
-       nowhere to come back to — Google answers with an error page instead of a
-       consent screen. Until the app's own native route is in place, say so in
-       one Arabic line instead of sending him to that page. */
-    if (window.MIAndroid) {
-      state.lastError = 'النسخة التلقائية على Drive من التطبيق لسه مش جاهزة. النسخة على الموبايل وعلى السيرفر شغالة عادي.';
+       nowhere to come back to. The account sheet is opened natively instead and
+       hands the access token back to adoptToken. */
+    if (window.MIAndroid && window.MIAndroid.connectDrive) {
+      var cfgA = window.MY_INCOME_CONFIG || {};
+      var webId = cfgA.FIREBASE_GOOGLE_WEB_CLIENT_ID || cfgA.GOOGLE_CLIENT_ID || '';
       state.needsTap = false;
-      store(); emit();
+      state.lastError = null;
+      busy = true; emit();
+      window.__miDriveToken = function (tok, email) {
+        busy = false;
+        if (!tok) {
+          state.lastError = 'مقدرتش أوصّل جوجل درايف. جرّب تاني.';
+          store(); emit();
+          return;
+        }
+        adoptToken(tok, 3300);
+        state.googleEmail = email || state.googleEmail || null;
+        store(); emit();
+      };
+      window.__miDriveFail = function (why) {
+        busy = false;
+        state.lastError = 'مقدرتش أوصّل جوجل درايف (' + why + '). النسخة على الموبايل وعلى السيرفر شغالة عادي.';
+        store(); emit();
+      };
+      try { window.MIAndroid.connectDrive(webId); } catch (e) {
+        busy = false;
+        state.lastError = 'مقدرتش أفتح حساب جوجل. جرّب تاني.';
+        store(); emit();
+      }
       return Promise.resolve(null);
     }
     try {
