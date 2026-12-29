@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.19';
+  var APP_VERSION = '2.10.20';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -270,8 +270,10 @@
     } else if (S.user && sync) {
       out += '<div class="sync-pill">متزامن</div>';
     }
-    if (S.user && !online()) {
-      /* the line above already says it */
+    if (S.user && !sync && !online()) {
+      /* no offline layer behind this build: say it plainly rather than pretend */
+      out += '<div class="banner warn">أوفلاين — التعديلات مش هتتحفظ لحد ما النت يرجع.' +
+        (S.loadedAt ? ' اللي شايفه من آخر مزامنة ' + U.ago(S.loadedAt) + '.' : '') + '</div>';
     } else if (S.user && S.status === 'stale') {
       out += '<div class="banner warn">مش قادر أحدّث من السيرفر' +
         (S.errorText ? ': ' + U.esc(S.errorText) : '') +
