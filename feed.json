@@ -4,10 +4,10 @@
   "variants": {
     "personal": {
       "variant": "personal",
-      "version": "2.13.0",
-      "versionCode": 11,
-      "file": "download/my-income-2.13.0-com.myidea.income.apk",
-      "sha256": "617a3929a3706a07b8ed8ccbe1f459dc89c60dd110c05f0c5e23cddac45518af",
+      "version": "2.13.1",
+      "versionCode": 12,
+      "file": "download/my-income-2.13.1-com.myidea.income.apk",
+      "sha256": "456ea7e585893daad0a5e3294528a627cc5d7345d3c176e04efb5c4915dff1b5",
       "notes": "الدخول بجوجل من غير متصفح، حفظ واستعادة ملف JSON، والتحديث من نفس الصفحة دي."
     }
   }
