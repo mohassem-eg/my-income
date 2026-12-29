@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.11.2';
+  var APP_VERSION = '2.11.3';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1308,6 +1308,7 @@
      has to be picked up on the fresh page too — otherwise the app lands on the
      sign-in screen and says nothing. */
   var googleWait = null;
+  var googleWatch = null;
 
   function googleTrade(code, verifier, redirect, clientId) {
     return fetch('https://oauth2.googleapis.com/token', {
@@ -1328,6 +1329,7 @@
     /* Google's own account picker inside the app: the ID token comes back from
        the native side, no browser and no consent page involved. */
     window.__miGoogleToken = function (idToken, driveToken, email) {
+      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
       S.authBusy = true; S.authError = null; render();
       DB.signInWithGoogle(idToken).then(function () {
         S.authBusy = false;
@@ -1343,6 +1345,7 @@
       });
     };
     window.__miGoogleCode = function (code, verifier, redirect, clientId) {
+      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
       S.authBusy = true; S.authError = null; render();
       googleTrade(code, verifier, redirect, clientId).then(function () {
         S.authBusy = false; render();
@@ -1356,6 +1359,7 @@
       });
     };
     window.__miGoogleFail = function (why) {
+      if (googleWatch) { clearTimeout(googleWatch); googleWatch = null; }
       S.authBusy = false;
       if (why === 'app_not_registered') {
         S.authError = 'الدخول بجوجل مش متفعّل في النسخة دي لحد ما يتسجّل التطبيق عند جوجل. استخدم الإيميل والباسورد دلوقتي.';
@@ -1371,6 +1375,15 @@
   }
 
   function googleSignIn() {
+    /* If the native side never answers, the screen must say so instead of
+       sitting there: a tap that does nothing is the worst of the three. */
+    if (googleWatch) clearTimeout(googleWatch);
+    googleWatch = setTimeout(function () {
+      if (!S.authBusy) return;
+      S.authBusy = false;
+      S.authError = 'جوجل ماردش. جرّب تاني، ولو نفس الحكاية استخدم الإيميل والباسورد.';
+      render();
+    }, 2500);
     if (window.MIAndroid && window.MIAndroid.googleSignIn) {
       var cfg = window.MY_INCOME_CONFIG || {};
       /* the picker asks Google for an ID token addressed to the Web client of
@@ -2251,7 +2264,7 @@
       case 'keep-share': keepShare(); break;
       case 'keep-copy': keepCopy(); break;
       case 'google-signin': {
-        if (S.authBusy) break;
+        if (S.authBusy && !S.authError) { S.authBusy = false; }
         S.authError = '';
         S.authBusy = true;
         render();
