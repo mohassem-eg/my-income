@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.27';
+  var APP_VERSION = '2.10.28';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1264,44 +1264,66 @@
      app the popup cannot open, so the sign-in goes out to the system browser and
      comes back through the app's own link — that path needs the Android client id
      from the console, and says so plainly until it is there. */
+  /* The Google return is installed once, at startup, not when the button is
+     pressed. Android can reload the page while the consent is open (memory, a
+     restart, the activity coming back), and the one-time code that comes back
+     has to be picked up on the fresh page too — otherwise the app lands on the
+     sign-in screen and says nothing. */
+  var googleWait = null;
+
+  function googleTrade(code, verifier, redirect, clientId) {
+    return fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'client_id=' + encodeURIComponent(clientId) +
+        '&code=' + encodeURIComponent(code) +
+        '&code_verifier=' + encodeURIComponent(verifier) +
+        '&grant_type=authorization_code' +
+        '&redirect_uri=' + encodeURIComponent(redirect)
+    }).then(function (r) { return r.json(); }).then(function (t) {
+      if (!t || !t.id_token) throw new Error((t && t.error) || 'no_id_token');
+      return DB.signInWithGoogle(t.id_token);
+    });
+  }
+
+  function installGoogleReturn() {
+    window.__miGoogleCode = function (code, verifier, redirect, clientId) {
+      S.authBusy = true; S.authError = null; render();
+      googleTrade(code, verifier, redirect, clientId).then(function () {
+        S.authBusy = false; render();
+        if (googleWait) googleWait.resolve(true);
+      }).catch(function (err) {
+        S.authBusy = false;
+        S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
+        render();
+        if (googleWait) googleWait.reject(err);
+      });
+    };
+    window.__miGoogleFail = function (why) {
+      S.authBusy = false;
+      S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
+      render();
+      if (googleWait) googleWait.reject(new Error(why));
+    };
+  }
+
   function googleSignIn() {
     if (window.MIAndroid && window.MIAndroid.googleSignIn) {
       var cfg = window.MY_INCOME_CONFIG || {};
       if (!cfg.ANDROID_GOOGLE_CLIENT_ID) return Promise.reject(new Error('no_android_client'));
       return new Promise(function (resolve, reject) {
-        window.__miGoogle = { resolve: resolve, reject: reject };
-        /* the app's own browser comes back with a one-time code; it is traded
-           here for the Google ID token Firebase wants */
-        window.__miGoogleCode = function (code, verifier, redirect, clientId) {
-          fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'client_id=' + encodeURIComponent(clientId) +
-              '&code=' + encodeURIComponent(code) +
-              '&code_verifier=' + encodeURIComponent(verifier) +
-              '&grant_type=authorization_code' +
-              '&redirect_uri=' + encodeURIComponent(redirect)
-          }).then(function (r) { return r.json(); }).then(function (t) {
-            if (!t || !t.id_token) throw new Error((t && t.error) || 'no_id_token');
-            return DB.signInWithGoogle(t.id_token);
-          }).then(function () {
-            S.authBusy = false; render();
-            if (window.__miGoogle) window.__miGoogle.resolve(true);
-          }).catch(function (err) {
-            S.authBusy = false;
-            S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
-            render();
-            if (window.__miGoogle) window.__miGoogle.reject(err);
-          });
-        };
-        window.__miGoogleFail = function (why) {
-          S.authBusy = false;
-          S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
-          render();
-          if (window.__miGoogle) window.__miGoogle.reject(new Error(why));
-        };
+        googleWait = { resolve: resolve, reject: reject };
+        S.authBusy = true; S.authError = null; render();
         window.MIAndroid.googleSignIn(cfg.ANDROID_GOOGLE_CLIENT_ID);
       });
+    }
+    /* Inside an Android WebView Google refuses its own consent screen, so the
+       popup is never tried there: without the app's bridge there is no way to
+       finish, and a plain Arabic line beats Google's error page. */
+    if (/; wv\)/.test(navigator.userAgent || '')) {
+      S.authError = 'الدخول بجوجل لازم من التطبيق نفسه. افتح تطبيق My Income and Zakat وجرّب من هناك.';
+      render();
+      return Promise.reject(new Error('needs_app'));
     }
     if (!DB.signInWithGooglePopup) return Promise.reject(new Error('no_google'));
     return DB.signInWithGooglePopup();
@@ -2504,6 +2526,7 @@
   /* ------------------------------------------------------------------ start */
   /* the automatic Drive copy rides on db.js writes; a failure there never
      touches a save, it only shows a quiet line in الإعدادات */
+  installGoogleReturn();
   if (window.Drive) {
     Drive.init({ backupPayload: backupPayload });
     Drive.on(function () {
