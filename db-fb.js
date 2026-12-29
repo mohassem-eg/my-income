@@ -112,7 +112,7 @@
     auth = root.firebase.auth(app);
     auth.onAuthStateChanged(function (user) {
       var session = user ? { user: { id: user.uid, email: user.email } } : null;
-      if (user) { try { startOffline(); } catch (e) {} }
+      if (user && !offlineStarted) { try { startOffline(); } catch (e) {} }
       listeners.forEach(function (fn) {
         try { fn(user ? 'SIGNED_IN' : 'SIGNED_OUT', session); } catch (e) {}
       });
@@ -133,7 +133,15 @@
     };
   }
 
-  function offlineOn() { return !!(OFFLINE && OFFLINE.init && uid()); }
+  /* Started the first time it is needed: a page that opens with no connection
+     asks for the rows before the sign-in callback has fired, and the rows on the
+     phone must still be there for it. */
+  var offlineStarted = false;
+  function offlineOn() {
+    if (!OFFLINE || !OFFLINE.init || !uid()) return false;
+    if (!offlineStarted) { try { startOffline(); } catch (e) { return false; } }
+    return offlineStarted;
+  }
 
   function startOffline() {
     if (!OFFLINE || !uid()) return null;
@@ -163,6 +171,7 @@
       }
     });
     /* anything left over from the last time the app was open goes up now */
+    offlineStarted = true;
     setTimeout(function () { if (OFFLINE.status && OFFLINE.status().pending) OFFLINE.flush(); }, 0);
     return OFFLINE;
   }
@@ -238,8 +247,16 @@
       out.marks.length || out.expenses.length || (OFFLINE.status && OFFLINE.status().at)) ? out : null;
   }
 
+  function isOffline() {
+    return !!(root.navigator && root.navigator.onLine === false);
+  }
+
   function load() {
     var started = Date.now();
+    if (isOffline() && offlineOn()) {
+      var local = cached();
+      if (local) return Promise.resolve(local);
+    }
     return Promise.all([
       mine('income_sources').get(),
       mine('source_details').get(),
@@ -256,7 +273,7 @@
         loadedAt: new Date().toISOString(),
         ms: Date.now() - started
       };
-      if (OFFLINE && OFFLINE.putCache) {
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) {
         /* the phone keeps the server's own rows, and what is still waiting is
            laid on top of them — so a write made a second ago never disappears
            because a read came back without it yet */
@@ -281,14 +298,28 @@
   }
 
   function loadZakat() {
+    if (isOffline() && offlineOn()) {
+      var years = OFFLINE.applyQueue('zakat_years', OFFLINE.rows('zakat_years'));
+      if (years.length || (OFFLINE.status && OFFLINE.status().at)) {
+        return Promise.resolve({ ready: true, years: years,
+          payments: OFFLINE.applyQueue('zakat_payments', OFFLINE.rows('zakat_payments')),
+          entries: OFFLINE.applyQueue('zakat_entries', OFFLINE.rows('zakat_entries')), entriesReady: true, fromCache: true });
+      }
+    }
     return Promise.all([
       mine('zakat_years').get(),
       mine('zakat_payments').get(),
       mine('zakat_entries').get()
     ]).then(function (r) {
-      return { ready: true, years: docsToRows('zakat_years', r[0]),
+      var out = { ready: true, years: docsToRows('zakat_years', r[0]),
         payments: docsToRows('zakat_payments', r[1]),
         entries: docsToRows('zakat_entries', r[2]), entriesReady: true };
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) {
+        OFFLINE.putCache('zakat_years', out.years);
+        OFFLINE.putCache('zakat_payments', out.payments);
+        OFFLINE.putCache('zakat_entries', out.entries);
+      }
+      return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, years: [], payments: [], entries: [], entriesReady: false };
       throw err;
@@ -296,8 +327,14 @@
   }
 
   function loadExpenseItems() {
+    if (isOffline() && offlineOn()) {
+      var items = OFFLINE.applyQueue('expense_items', OFFLINE.rows('expense_items'));
+      if (items.length) return Promise.resolve({ ready: true, items: items, fromCache: true });
+    }
     return mine('expense_items').get().then(function (snap) {
-      return { ready: true, items: docsToRows('expense_items', snap) };
+      var out = { ready: true, items: docsToRows('expense_items', snap) };
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) OFFLINE.putCache('expense_items', out.items);
+      return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, items: [] };
       throw err;
@@ -305,8 +342,14 @@
   }
 
   function loadNotes() {
+    if (isOffline() && offlineOn()) {
+      var notes = OFFLINE.applyQueue('notes', OFFLINE.rows('notes'));
+      if (notes.length) return Promise.resolve({ ready: true, notes: notes, fromCache: true });
+    }
     return mine('notes').get().then(function (snap) {
-      return { ready: true, notes: docsToRows('notes', snap, 'updated_at', 'desc') };
+      var out = { ready: true, notes: docsToRows('notes', snap, 'updated_at', 'desc') };
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) OFFLINE.putCache('notes', out.notes);
+      return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, notes: [] };
       throw err;
