@@ -278,13 +278,13 @@
     }).filter(function (r) { return r.total > 0; }).sort(function (a, b) { return b.total - a.total; });
     var monthCard = '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>حسب المصدر في ' + C.monthName(S.monthView.month) + ' ' + S.monthView.year + '</span>' +
-      '<span class="tiny muted">' + (ms.total ? fmt(ms.total) : '—') + ' ج.م</span></div>' +
+      '<span class="tiny muted">' + (ms.income ? fmt(ms.income) : '—') + ' ج.م</span></div>' +
       (mRows.length ? mRows.map(function (r) {
         return '<div class="src-row">' +
           '<span class="swatch" style="background:' + esc(r.s.color) + '"></span>' +
           '<div style="flex:1;min-width:0"><div class="row between">' +
           '<span class="nm">' + esc(C.displayName(r.s.name)) + '</span>' +
-          '<span class="tiny muted">' + (ms.total ? Math.round((r.total / ms.total) * 100) : 0) + '%</span></div></div>' +
+          '<span class="tiny muted">' + (ms.income ? Math.round((r.total / ms.income) * 100) : 0) + '%</span></div></div>' +
           '<span class="val">' + fmt(r.total) + '</span></div>';
       }).join('') : '<div class="empty"><p>مفيش دخل مسجّل في الشهر ده.</p></div>') +
       '</div>';
@@ -507,7 +507,7 @@
       z.entriesReady === false ? null : (z.entries || []));
     var ys = C.yearSummary(S.entries, S.expenses, S.monthView.year);
     var tiles = [
-      { view: 'home', cls: 't-green', label: 'الدخل', value: fmt(st.total), sub: C.monthName(S.monthView.month),
+      { view: 'home', cls: 't-green', label: 'الدخل', value: fmt(st.income), sub: C.monthName(S.monthView.month),
         icon: '<path d="M12 3v18M17 6.5C17 4.6 14.8 3.5 12 3.5S7 4.6 7 6.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>' },
       { view: 'zakat', cls: 't-purple', label: 'الزكاة', value: fmt(zs.remaining), sub: 'فاضل',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/>' },
