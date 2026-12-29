@@ -4,11 +4,11 @@
   "variants": {
     "personal": {
       "variant": "personal",
-      "version": "2.14.1",
-      "versionCode": 14,
-      "file": "download/my-income-2.14.1-com.myidea.income.apk",
-      "sha256": "e302ff79dbde0386b89c20e9dd7f5379b3707c4b8bf3b79b900b619d97f45b8f",
-      "notes": "الدخول بالإيميل والباسورد، وDrive اتصال لوحده في الإعدادات، وحفظ واستعادة ملف JSON، والتحديث من نفس الصفحة."
+      "version": "2.14.2",
+      "versionCode": 15,
+      "file": "download/my-income-2.14.2-com.myidea.income.apk",
+      "sha256": "da40ef5e2e98ff637110a3c4042568da5e0e4efa464f5b57a22bafdbac4f7881",
+      "notes": "زرار إظهار الباسورد في كل خانة باسورد، الدخول بالإيميل والباسورد، Drive اتصال لوحده، حفظ واستعادة JSON، والتحديث من نفس الصفحة."
     }
   }
 }

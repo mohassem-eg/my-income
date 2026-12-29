@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.14.1';
+  var APP_VERSION = '2.14.2';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1245,7 +1245,10 @@
       '<div class="field"><label for="oldEmail">الإيميل القديم</label>' +
       '<input id="oldEmail" type="email" inputmode="email" dir="ltr" autocomplete="username" placeholder="name@example.com"></div>' +
       '<div class="field"><label for="oldPass">الباسورد القديم</label>' +
-      '<input id="oldPass" type="password" dir="ltr" autocomplete="current-password" placeholder="••••••"></div>' +
+      '<div class="pass-wrap">' +
+      '<input id="oldPass" type="password" dir="ltr" autocomplete="current-password" placeholder="••••••">' +
+      '<button class="pass-eye" type="button" data-action="toggle-pass" data-target="oldPass" aria-label="إظهار الباسورد" aria-pressed="false">' + (V.eye ? V.eye(false) : '') + '</button>' +
+      '</div></div>' +
       '<button class="btn block primary" data-action="old-server-pull" type="button"' + (has ? '' : ' disabled') + '>هات البيانات</button>');
   }
 
@@ -1728,14 +1731,15 @@
 
   /* Show or hide the password he is typing. It never submits the form and never
      touches the value: only the input type changes, and the caret stays put. */
-  function togglePassword() {
-    var input = document.getElementById('password');
+  function togglePassword(target) {
+    var input = document.getElementById(target || 'password') || document.getElementById('password');
     if (!input) return;
     var show = input.type === 'password';
     var start = null, end = null;
     try { start = input.selectionStart; end = input.selectionEnd; } catch (e) {}
     input.type = show ? 'text' : 'password';
-    var btn = document.querySelector('.pass-eye');
+    var btn = document.querySelector('.pass-eye[data-target="' + (target || '') + '"]') ||
+              (input.parentNode && input.parentNode.querySelector('.pass-eye'));
     if (btn) {
       btn.setAttribute('aria-pressed', show ? 'true' : 'false');
       btn.setAttribute('aria-label', show ? 'إخفاء الباسورد' : 'إظهار الباسورد');
@@ -2418,7 +2422,7 @@
       case 'import-save-confirmed': startImport(true); break;
       case 'import-clear': S.importText = ''; S.importPreview = null; render(); break;
       case 'refresh': loadData(true, true); checkVersion(); break;
-      case 'toggle-pass': togglePassword(); break;
+      case 'toggle-pass': togglePassword(d.target); break;
       case 'hard-reload': hardReload(); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;
