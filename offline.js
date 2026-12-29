@@ -207,10 +207,18 @@
           if (done) { drop(op.op); sent++; }
         }, function (err) {
           var msg = String((err && err.message) || err);
-          trace(op, 'error: ' + msg);
-          /* a row the server will never accept is set aside instead of holding
-             up everything behind it; a network failure stops the run */
-          if (/invalid data|invalid-argument|permission-denied|not-found|Unsupported field/i.test(msg)) {
+          op.attempts = (op.attempts || 0) + 1;
+          trace(op, 'error(' + op.attempts + '): ' + msg);
+          /* a row the server will never accept is set aside at once instead of
+             holding up everything behind it */
+          if (/invalid data|invalid-argument|Unsupported field/i.test(msg)) {
+            fail(op, msg);
+            return null;
+          }
+          /* everything else can be a moment that passes — the sign-in token not
+             ready yet, a dropped connection — so it is tried again, and only set
+             aside after several goes */
+          if (op.attempts >= 6) {
             fail(op, msg);
             return null;
           }
