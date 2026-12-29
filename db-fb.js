@@ -452,6 +452,8 @@
     return mine(table).doc(String(id)).delete().then(function () { return true; });
   }
 
+  /* a generic remove, for the tables that have no delete button of their own */
+  function removeRow(table, id) { return removeDoc(table, id); }
   function deleteEntry(id) { return removeDoc('income_entries', id); }
   function deleteSource(id) { return removeDoc('income_sources', id); }
   function deleteDetail(id) { return removeDoc('source_details', id); }
@@ -597,6 +599,7 @@
     addEntry: addEntry,
     updateEntry: updateEntry,
     deleteEntry: deleteEntry,
+    removeRow: removeRow,
     addSource: addSource,
     updateSource: updateSource,
     deleteSource: deleteSource,

@@ -412,6 +412,10 @@
 
       '<section class="section fade-up d1">' +
       '<div class="card">' +
+      '<div class="section-title"><span>ملف على الموبايل</span></div>' +
+      '<button class="btn block primary" data-action="save-phone-json" type="button">حفظ ملف على الموبايل</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">ملف JSON باسم فيه التاريخ، في التنزيلات جوّه My Income، وبيطلعلك خيار تشاركه. الملف ده هو نفسه اللي الاستعادة بتقراه.</div>' +
+      '<div class="divider" style="margin:12px 0"></div>' +
       '<div class="section-title"><span>الاسترجاع</span></div>' +
       '<button class="btn block primary" data-action="restore-open" type="button">رجّع من نسخة</button>' +
       '<div class="tiny muted" style="margin-top:6px;line-height:1.7">من ملف على الموبايل، أو من نسخة محفوظة على Drive. الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة.</div>' +

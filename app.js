@@ -933,6 +933,35 @@
     showBackupSheet(local, true);
   }
 
+  /* One file, on the phone, where he can find it: the same JSON the restore
+     reads back. In the Android app the native side writes it into
+     Download/My Income and opens the share sheet; on the web it downloads. */
+  function savePhoneJson() {
+    U.toast('بجهّز الملف…');
+    return backupPayload().then(function (data) {
+      var name = 'my-income-' + C.todayISO() + '.json';
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      return U.saveFile(name, blob, 'application/json', { label: 'نسخة My Income' }).then(function (r) {
+        if (!r || !r.ok) return;
+        var rows = backupRowCount(data);
+        U.openSheet('الملف اتحفظ',
+          '<div class="notice">الملف فيه <b>' + rows + '</b> سجل من كل الجداول: الدخل والمصادر والتفاصيل ' +
+          'والعلامات والمصاريف والزكاة وملاحظاتي وبنود مصاريفي.</div>' +
+          '<div class="tiny muted" style="margin-bottom:10px">باسم <bdi dir="ltr">' + U.esc(name) + '</bdi>' +
+          (r.how === 'share' ? '' : ' — في مجلد التنزيلات، جوّه My Income') + '</div>' +
+          '<div class="tiny muted" style="margin-bottom:10px;line-height:1.7">الملف ده هو اللي «استعادة من ملف» بتقراه.</div>' +
+          '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+      });
+    }).catch(function () {
+      var local = cachedBackupPayload();
+      if (!backupRowCount(local)) { U.toast('مش قادر أجهّز الملف دلوقتي.', 'bad'); return; }
+      var name = 'my-income-' + C.todayISO() + '-phone.json';
+      var blob = new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' });
+      U.saveFile(name, blob, 'application/json', { label: 'نسخة My Income' });
+      U.toast('السيرفر مش متاح — حفظت نسخة الموبايل. الناقص: الزكاة والملاحظات وبنود المصاريف.', 'bad');
+    });
+  }
+
   function backupDownload() {
     var f = S.backupFile;
     if (!f) return;
@@ -970,7 +999,8 @@
       U.openSheet('استرجاع من نسخة',
         '<div class="notice">النسخة دي اتعملت في ' + U.esc(String(data.exported_at || '').slice(0, 10)) + ' وفيها ' + total + ' سجل:<br>' +
         counts.map(function (x) { return '• ' + x.table + ': ' + x.rows; }).join('<br>') +
-        '<br><br>الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.</div>' +
+        '<br><br>الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.' +
+        '<br><br>وهحفظ نسخة من اللي عندك دلوقتي الأول، باسم my-income-before-restore.</div>' +
         '<button class="btn primary block" data-action="backup-confirm" type="button">أيوه، رجّعها</button>' +
         '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
     };
@@ -980,6 +1010,14 @@
   function backupRestore() {
     var data = S.backupPending;
     if (!data) return;
+    /* a copy of what is on the phone right now, before anything is written */
+    try {
+      backupPayload().then(function (now) {
+        var name = 'my-income-before-restore-' + C.todayISO() + '.json';
+        U.saveFile(name, new Blob([JSON.stringify(now, null, 2)], { type: 'application/json' }),
+          'application/json', { label: 'قبل الاسترجاع', noShare: true, noPicker: true });
+      }).catch(function () {});
+    } catch (e) { }
     if (!online()) { U.toast('محتاج إنترنت عشان ترجّع النسخة.', 'bad'); return; }
     var uid = S.user && S.user.id;
     /* A brand-new account gets the six default sources the moment it signs in. If
@@ -2420,6 +2458,7 @@
       case 'drive-del-yes': deleteDriveBackup(S.driveAsk && S.driveAsk.id); break;
       case 'drive-restore-yes': restoreDriveBackup(); break;
       case 'print': window.print(); break;
+      case 'save-phone-json': savePhoneJson(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;
       case 'restore-open': {
