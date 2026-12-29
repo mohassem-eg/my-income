@@ -2222,6 +2222,8 @@
           render();
         }, function (err) {
           S.authBusy = false;
+          /* the Google paths set their own Arabic line already */
+          if (err && err.miGoogle) { render(); return; }
           var msg = DB.describe ? DB.describe(err) : 'مقدرتش أسجّل الدخول بجوجل.';
           if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) msg = '';
           if (err && err.message === 'no_android_client') {
