@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.10.29';
+  var APP_VERSION = '2.11.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -1287,6 +1287,23 @@
   }
 
   function installGoogleReturn() {
+    /* Google's own account picker inside the app: the ID token comes back from
+       the native side, no browser and no consent page involved. */
+    window.__miGoogleToken = function (idToken, driveToken, email) {
+      S.authBusy = true; S.authError = null; render();
+      DB.signInWithGoogle(idToken).then(function () {
+        S.authBusy = false;
+        if (driveToken && window.Drive && Drive.adoptToken) Drive.adoptToken(driveToken, 3300);
+        render();
+        if (googleWait) googleWait.resolve(true);
+      }).catch(function (err) {
+        S.authBusy = false;
+        S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
+        render();
+        if (err && typeof err === 'object') err.miGoogle = true;
+        if (googleWait) googleWait.reject(err);
+      });
+    };
     window.__miGoogleCode = function (code, verifier, redirect, clientId) {
       S.authBusy = true; S.authError = null; render();
       googleTrade(code, verifier, redirect, clientId).then(function () {
@@ -1296,25 +1313,36 @@
         S.authBusy = false;
         S.authError = 'الدخول بجوجل مكمّلش. جرّب تاني، أو استخدم الإيميل والباسورد.';
         render();
+        if (err && typeof err === 'object') err.miGoogle = true;
         if (googleWait) googleWait.reject(err);
       });
     };
     window.__miGoogleFail = function (why) {
       S.authBusy = false;
-      S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
+      if (why === 'app_not_registered') {
+        S.authError = 'الدخول بجوجل مش متفعّل في النسخة دي لحد ما يتسجّل التطبيق عند جوجل. استخدم الإيميل والباسورد دلوقتي.';
+      } else if (why === 'picker_cancelled' || why === '12501') {
+        S.authError = 'الدخول بجوجل اتلغى. جرّب تاني في أي وقت.';
+      } else {
+        S.authError = 'الدخول بجوجل اتلغى أو حصلت مشكلة (' + why + '). جرّب تاني.';
+      }
       render();
-      if (googleWait) googleWait.reject(new Error(why));
+      var e = new Error(why); e.miGoogle = true;
+      if (googleWait) googleWait.reject(e);
     };
   }
 
   function googleSignIn() {
     if (window.MIAndroid && window.MIAndroid.googleSignIn) {
       var cfg = window.MY_INCOME_CONFIG || {};
-      if (!cfg.ANDROID_GOOGLE_CLIENT_ID) return Promise.reject(new Error('no_android_client'));
+      /* the picker asks Google for an ID token addressed to the Web client of
+         the Firebase project; the Android client is matched by package + keystore */
+      var webClient = cfg.FIREBASE_GOOGLE_WEB_CLIENT_ID || cfg.GOOGLE_CLIENT_ID;
+      if (!webClient) return Promise.reject(new Error('no_google_client'));
       return new Promise(function (resolve, reject) {
         googleWait = { resolve: resolve, reject: reject };
         S.authBusy = true; S.authError = null; render();
-        window.MIAndroid.googleSignIn(cfg.ANDROID_GOOGLE_CLIENT_ID);
+        window.MIAndroid.googleSignIn(webClient);
       });
     }
     /* Inside an Android WebView Google refuses its own consent screen, so the
@@ -1323,7 +1351,8 @@
     if (/; wv\)/.test(navigator.userAgent || '')) {
       S.authError = 'الدخول بجوجل لازم من التطبيق نفسه. افتح تطبيق My Income and Zakat وجرّب من هناك.';
       render();
-      return Promise.reject(new Error('needs_app'));
+      var e2 = new Error('needs_app'); e2.miGoogle = true;
+      return Promise.reject(e2);
     }
     if (!DB.signInWithGooglePopup) return Promise.reject(new Error('no_google'));
     return DB.signInWithGooglePopup();
@@ -2218,7 +2247,9 @@
           S.authError = 'بعتنالك إيميل فيه رابط تغيير الباسورد على ' + em + '. بص في الـ Spam كمان لو مش لاقيه.';
           render();
         }).catch(function (err) {
-          S.authError = DB.describe(err);
+          /* the Google paths set their own Arabic line; a mapped email/password
+             message would be wrong for them */
+          if (!err || !err.miGoogle) S.authError = DB.describe(err);
           render();
         });
         break;

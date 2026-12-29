@@ -301,6 +301,18 @@ var Drive = (function () {
     return location.origin + location.pathname;
   }
 
+  /* The Android app gets its Drive token from Google's account picker, so there
+     is no redirect and nothing to catch on the way back. */
+  function adoptToken(value, seconds) {
+    if (!value) return;
+    token = { value: value, exp: Date.now() + ((+seconds || 3300) - 60) * 1000 };
+    state.connected = true;
+    state.lastError = null;
+    state.needsTap = false;
+    store(); emit();
+    setTimeout(function () { backup('connect'); }, 3000);
+  }
+
   function connect() {
     /* In the Android app the page is a file:// page, so a Google redirect has
        nowhere to come back to — Google answers with an error page instead of a
@@ -375,6 +387,7 @@ var Drive = (function () {
     status: status,
     available: available,
     connect: connect,
+    adoptToken: adoptToken,
     disconnect: disconnect,
     backupNow: function () { return backup('manual'); },
     listBackups: listBackups,

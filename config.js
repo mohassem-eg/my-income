@@ -21,6 +21,10 @@ window.MY_INCOME_CONFIG = {
     messagingSenderId: '632577444392',
     appId: '1:632577444392:web:31d2a612de8085d157c31d'
   },
+  /* The Web client id of the Firebase project (assem-apps). The in-app account
+     picker asks Google for an ID token addressed to THIS client, and Firebase
+     accepts it only if the client belongs to the same project as the app. */
+  FIREBASE_GOOGLE_WEB_CLIENT_ID: '1085321474398-ro5be8p5uniluetgop7ounm6pebojebh.apps.googleusercontent.com',
   GOOGLE_CLIENT_ID: '1085321474398-ro5be8p5uniluetgop7ounm6pebojebh.apps.googleusercontent.com',
   /* Google sign-in for the account inside the Android app: an Android OAuth
      client, package com.myidea.income. Public, like everything else here. */
