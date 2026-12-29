@@ -302,6 +302,16 @@ var Drive = (function () {
   }
 
   function connect() {
+    /* In the Android app the page is a file:// page, so a Google redirect has
+       nowhere to come back to — Google answers with an error page instead of a
+       consent screen. Until the app's own native route is in place, say so in
+       one Arabic line instead of sending him to that page. */
+    if (window.MIAndroid) {
+      state.lastError = 'النسخة التلقائية على Drive من التطبيق لسه مش جاهزة. النسخة على الموبايل وعلى السيرفر شغالة عادي.';
+      state.needsTap = false;
+      store(); emit();
+      return Promise.resolve(null);
+    }
     try {
       var params = [
         'client_id=' + encodeURIComponent(CFG.GOOGLE_CLIENT_ID),
