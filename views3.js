@@ -185,10 +185,17 @@
         '<span class="sc2-name">' + esc(src.name) + '</span>' +
         '<span class="sc2-amt">' + fmt(sum) + '</span>' +
         '</div>' +
-        (sub ? '<div class="sc2-lines">' + items.map(function (e) {
-          return '<div class="sc2-line"><span>' + esc([e.detail, e.place].filter(Boolean).join(' · ') || 'سجل') + '</span>' +
-            (single ? '' : '<b>' + fmt(e.amount) + '</b>') + '</div>';
-        }).join('') + '</div>' : '') +
+        '<div class="sc2-lines">' + items.map(function (e) {
+          var what = [e.detail, e.place].filter(Boolean).join(' · ') || (single ? C.monthName(month) + ' ' + year : 'سجل');
+          return '<div class="sc2-line">' +
+            '<span class="sc2-what">' + esc(what) + '</span>' +
+            '<b class="sc2-val">' + fmt(e.amount) + '</b>' +
+            '<button class="icon-btn sm sc2-act" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '" aria-label="تعديل السجل">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+            '<button class="icon-btn sm sc2-act danger" type="button" data-action="del-entry" data-id="' + esc(e.id) + '" aria-label="حذف السجل">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' +
+            '</div>';
+        }).join('') + '</div>' +
         '</div>';
     }).join('');
 

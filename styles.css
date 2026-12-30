@@ -858,3 +858,10 @@ input.ml-amt{
 
 /* the sync state, said plainly and quietly */
 .sync-pill{display:inline-block;margin:0 0 8px;padding:3px 10px;border-radius:999px;background:rgba(123,216,143,.12);color:#7BD88F;font-size:11.5px;letter-spacing:.2px}
+
+/* per-row actions on the month screen: تعديل and حذف on every entry line */
+.sc2-line { display: flex; align-items: center; gap: 8px; }
+.sc2-what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc2-val { flex: 0 0 auto; }
+.sc2-act { flex: 0 0 auto; opacity: .9; }
+.sc2-act.danger { color: #f28b82; }
