@@ -4,11 +4,11 @@
   "variants": {
     "personal": {
       "variant": "personal",
-      "version": "2.14.3",
-      "versionCode": 16,
-      "file": "download/my-income-2.14.3-com.myidea.income.apk",
-      "sha256": "988c9b20c44af9316168f1dd2e95087e2d82297c695964c0094dc9ad85fa3999",
-      "notes": "تعديل وحذف كل سجل من شاشة الشهر نفسها، الدخول بالإيميل والباسورد، Drive اتصال لوحده، حفظ واستعادة JSON."
+      "version": "2.14.4",
+      "versionCode": 17,
+      "file": "download/my-income-2.14.4-com.myidea.income.apk",
+      "sha256": "098257c9c0d0ef7fd250f5863e12130bbaf31c0f6f5d00924e92ef718fc45581",
+      "notes": "تبويب «المشاركة وتصدير البيانات»: PDF وWord ومشاركة أندرويد (Keep) — من غير إنترنت ومن غير حساب."
     }
   }
 }

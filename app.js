@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.14.3';
+  var APP_VERSION = '2.14.4';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -167,6 +167,7 @@
           case 'entry': html = V.entry(S); break;
           case 'sources': html = V.sources(S); break;
           case 'settings': html = V.settings(S); break;
+          case 'share': html = V.shareData(S); break;
           case 'export': html = V.exportView(S); break;
           case 'import': html = V.importView(S); break;
           case 'zakat': html = V.zakatView(S); break;
@@ -936,6 +937,98 @@
   /* One file, on the phone, where he can find it: the same JSON the restore
      reads back. In the Android app the native side writes it into
      Download/My Income and opens the share sheet; on the web it downloads. */
+  /* A readable report of what he actually entered, in the same words and the
+     same order as the screens. The phone turns this text into a PDF with the
+     platform's own Arabic text layout, so nothing has to be downloaded. */
+  function reportText() {
+    var lines = [];
+    var now = new Date();
+    lines.push('My Income and Zakat');
+    lines.push('تقرير بياناتي — ' + C.todayISO());
+    lines.push('');
+    var years = (C.yearOptions(S.entries, S.year) || [S.year]).slice(0, 6);
+    var year = S.year || (years[0] || now.getFullYear());
+    lines.push('السنة ' + year);
+    var st = C.stats(S.entries, year);
+    lines.push('إجمالي الدخل: ' + (st.yearTotal ? fmtPlain(st.yearTotal) + ' ج.م' : 'لا توجد بيانات'));
+    lines.push('عدد السجلات: ' + (S.entries || []).filter(function (e) { return String(e.entry_date || '').slice(0, 4) === String(year); }).length);
+    lines.push('');
+    lines.push('مصادر الدخل');
+    (S.sources || []).forEach(function (src) {
+      var sum = (S.entries || []).filter(function (e) { return String(e.source_id) === String(src.id) && String(e.entry_date || '').slice(0, 4) === String(year); })
+        .reduce(function (a, e) { return a + C.num(e.amount); }, 0);
+      lines.push('• ' + C.displayName(src.name) + ' — ' + (sum ? fmtPlain(sum) + ' ج.م' : 'لا توجد بيانات'));
+    });
+    lines.push('');
+    lines.push('السجلات');
+    (S.entries || []).filter(function (e) { return String(e.entry_date || '').slice(0, 4) === String(year); })
+      .slice().sort(function (a, b) { return String(b.entry_date).localeCompare(String(a.entry_date)); })
+      .forEach(function (e) {
+        var src = (S.sources || []).filter(function (x) { return String(x.id) === String(e.source_id); })[0];
+        var bits = [String(e.entry_date || '').split('-').reverse().join('/'), src ? C.displayName(src.name) : '—'];
+        if (e.detail) bits.push(e.detail);
+        if (e.place) bits.push(e.place);
+        if (e.person) bits.push(e.person);
+        lines.push('• ' + bits.join(' · ') + ' — ' + fmtPlain(e.amount) + ' ج.م' + (e.notes ? ' (' + e.notes + ')' : ''));
+      });
+    lines.push('');
+    lines.push('المصاريف');
+    var exp = (S.expenses || []).filter(function (x) { return +x.year === +year; });
+    if (!exp.length) lines.push('لا توجد بيانات');
+    exp.forEach(function (x) { lines.push('• ' + C.monthName(x.month) + ' ' + x.year + ' — ' + fmtPlain(x.amount) + ' ج.م'); });
+    lines.push('');
+    lines.push('الزكاة');
+    var z = S.zakat || {};
+    var zy = (z.years || []).filter(function (y2) { return +y2.year === +year; })[0];
+    if (!zy) lines.push('لا توجد بيانات');
+    else {
+      lines.push('الأساس: ' + fmtPlain(zy.base) + ' ج.م · النسبة: ' + fmtPlain(zy.rate) + '%');
+      (z.payments || []).filter(function (p) { return +p.year === +year; }).forEach(function (p) {
+        lines.push('• ' + C.monthName(p.month) + ' — ' + fmtPlain(p.amount) + ' ج.م' + (p.payee ? ' · ' + p.payee : ''));
+      });
+    }
+    lines.push('');
+    lines.push('ملاحظاتي');
+    var notes = (S.notes && S.notes.notes) || [];
+    if (!notes.length) lines.push('لا توجد بيانات');
+    notes.forEach(function (n) { lines.push('• ' + (n.title || 'ملاحظة') + (n.body ? ': ' + n.body : '')); });
+    lines.push('');
+    lines.push('حسابك خاص بيك لوحدك. الملف ده فيه بياناتك المالية — خليه في مكان خاص.');
+    return lines.join('\n');
+  }
+
+  function exportPdf() {
+    if (!(window.MIAndroid && window.MIAndroid.exportPdf)) {
+      U.toast('تصدير PDF من التطبيق نفسه بس.', 'bad');
+      return;
+    }
+    var name = 'my-income-' + C.todayISO() + '.pdf';
+    U.toast('بجهّز الـ PDF…');
+    try { window.MIAndroid.exportPdf(reportText(), name); }
+    catch (e) { U.toast('مقدرتش أجهّز الملف.', 'bad'); }
+  }
+
+  function exportWord() {
+    if (!(window.MIAndroid && window.MIAndroid.exportWord)) {
+      U.toast('تصدير Word من التطبيق نفسه بس.', 'bad');
+      return;
+    }
+    var name = 'my-income-' + C.todayISO() + '.doc';
+    U.toast('بجهّز ملف Word…');
+    try { window.MIAndroid.exportWord(reportText(), name); }
+    catch (e) { U.toast('مقدرتش أجهّز الملف.', 'bad'); }
+  }
+
+  function shareReport() {
+    if (!(window.MIAndroid && window.MIAndroid.shareReport)) {
+      U.toast('المشاركة من التطبيق نفسه بس.', 'bad');
+      return;
+    }
+    var name = 'my-income-' + C.todayISO() + '.pdf';
+    try { window.MIAndroid.shareReport(reportText(), name); }
+    catch (e) { U.toast('مقدرتش أشارك.', 'bad'); }
+  }
+
   function savePhoneJson() {
     U.toast('بجهّز الملف…');
     return backupPayload().then(function (data) {
@@ -2390,6 +2483,9 @@
       case 'print': window.print(); break;
       case 'save-phone-json': savePhoneJson(); break;
       case 'check-update': checkUpdate(true); break;
+      case 'export-pdf': exportPdf(); break;
+      case 'export-word': exportWord(); break;
+      case 'share-report': shareReport(); break;
       case 'do-update': doUpdate(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;

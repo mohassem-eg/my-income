@@ -424,7 +424,7 @@
       '<section class="section fade-up d1">' +
       '<div class="card">' +
       '<div class="section-title"><span>ملفات ومزامنة</span></div>' +
-      '<button class="btn block ghost" data-action="nav" data-view="export" type="button">تصدير CSV</button>' +
+      '<button class="btn block ghost" data-action="nav" data-view="export" type="button" style="margin-top:8px">تصدير CSV</button>' +
       '<div class="tiny muted" style="margin-top:6px">جدول للشهور والمصادر — للاطّلاع والحساب، مش نسخة احتياطية.</div>' +
       '<div class="divider"></div>' +
       '<button class="btn block ghost" data-action="refresh" type="button">حدّث البيانات من حسابك</button>' +

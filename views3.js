@@ -526,6 +526,8 @@
         icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
       { view: 'notes', cls: 't-amber', label: 'ملاحظاتي', value: String(((S.notes && S.notes.notes) || []).length), sub: 'ملاحظة',
         icon: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>' },
+      { view: 'share', cls: 't-green', label: 'المشاركة وتصدير البيانات', value: '', sub: 'PDF · Word · مشاركة',
+        icon: '<path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 14v6h16v-6"/>' },
       { view: 'settings', cls: 't-slate', label: 'الإعدادات', value: '', sub: 'الحساب والتحديث',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21"/>' }
     ];
@@ -974,6 +976,23 @@
   V.importView = importView;
   V.monthDetails = monthDetails;
   V.reports = reports;
+  /* ==================================================== مشاركة البيانات */
+  function shareData(S) {
+    return '<section class="section fade-up">' +
+      '<h1 style="margin-bottom:12px">المشاركة وتصدير البيانات</h1>' +
+      '<div class="card">' +
+      '<div class="notice">التقرير بيتبني من بياناتك على الموبايل — من غير إنترنت ومن غير حساب.</div>' +
+      '<button class="btn primary block" data-action="export-pdf" type="button" style="margin-top:12px">تصدير PDF</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">ملف PDF بالعربي فيه الدخل والمصادر والسجلات والمصاريف والزكاة والملاحظات، في التنزيلات باسم فيه التاريخ.</div>' +
+      '<button class="btn block ghost" data-action="export-word" type="button" style="margin-top:10px">تصدير Word</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">ملف .doc بيفتح في Word وGoogle Docs، بنفس المحتوى والاتجاه.</div>' +
+      '<button class="btn block ghost" data-action="share-report" type="button" style="margin-top:10px">مشاركة</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.7">بتفتح مشاركة أندرويد — اختار Google Keep أو أي تطبيق تاني، والملف بيتبعت معاه.</div>' +
+      '</div></section>';
+  }
+
+  V.shareData = shareData;
+
   V.monthSheet = monthSheet;
   V.amountInput = amountInput;
   V.refreshSheetTotals = refreshSheetTotals;
