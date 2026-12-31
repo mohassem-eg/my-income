@@ -618,8 +618,11 @@ var Drive = (function () {
     try {
       setTimeout(function () {
         var txt = '';
+        var blocked = '';
         try { if (window.MIAndroid && window.MIAndroid.driveLastCrash) txt = String(window.MIAndroid.driveLastCrash() || ''); } catch (e) { txt = ''; }
-        if (!txt) return;
+        try { if (window.MIAndroid && window.MIAndroid.driveLastBlockedUrl) blocked = String(window.MIAndroid.driveLastBlockedUrl() || ''); } catch (e) { blocked = ''; }
+        if (!txt && !blocked) return;
+        if (!txt) txt = 'اتمنع فتح لينك برّه التطبيق: ' + blocked;
         var U = window.UI;
         if (!U) return;
         U.openSheet('آخر مرة التطبيق قفل',

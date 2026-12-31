@@ -2479,6 +2479,9 @@
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest ? ev.target.closest('[data-action]') : null;
     if (!el) return;
+    /* a control with a handler never also does its default (a link navigating the
+       WebView is how a tap can end up in another app) */
+    try { ev.preventDefault(); } catch (e) { }
     var a = el.getAttribute('data-action');
     var d = el.dataset || {};
 
