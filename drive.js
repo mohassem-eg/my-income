@@ -89,11 +89,14 @@ var Drive = (function () {
   }
 
   function available() {
+    /* in the Android app there is no browser Google flow at all */
+    if (window.MIAndroid) return false;
     return !!(CFG.GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.oauth2);
   }
 
   function requestToken(interactive, gentle) {
     return new Promise(function (resolve, reject) {
+      if (window.MIAndroid) { reject(new Error('native_only')); return; }
       if (!available()) { reject(new Error('google_sign_in_not_loaded')); return; }
       if (token && token.exp > Date.now() + 60000) { resolve(token.value); return; }
       var settled = false;
@@ -490,6 +493,12 @@ var Drive = (function () {
         explain(reasonText(why), why);
         return { ok: false, reason: why };
       });
+    }
+    if (window.MIAndroid) {
+      /* the app has a bridge but no Drive methods: say so, do not open a browser */
+      busy = false;
+      explain('النسخة دي من التطبيق مش بتوصّل جوجل درايف. نزّل النسخة الجديدة، أو استخدم ملف JSON من «المشاركة وتصدير البيانات».');
+      return Promise.resolve({ ok: false, reason: 'no-bridge' });
     }
     try {
       var params = [

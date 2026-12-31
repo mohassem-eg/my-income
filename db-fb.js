@@ -274,12 +274,10 @@
     return auth.signInWithCredential(cred).then(function (r) { return shaped(r.user); });
   }
 
-  function signInWithGooglePopup() {
-    var provider = new root.firebase.auth.GoogleAuthProvider();
-    provider.addScope('profile');
-    provider.addScope('email');
-    return auth.signInWithPopup(provider).then(function (r) { return shaped(r.user); });
-  }
+  /* signInWithPopup is gone on purpose: inside the Android app it opens a Google
+     browser flow from the WebView origin, which Google refuses with
+     origin_mismatch, and the app's session is email and password only. Nothing
+     called it. */
 
   function signOut() {
     if (!auth) return Promise.resolve(true);
@@ -875,7 +873,6 @@
     getUser: getUser,
     signIn: signIn,
     signInWithGoogle: signInWithGoogle,
-    signInWithGooglePopup: signInWithGooglePopup,
     signUp: signUp,
     signOut: signOut,
     resetPassword: resetPassword,

@@ -108,7 +108,19 @@
 
 <noscript><p style="padding:24px;color:#fff">التطبيق محتاج JavaScript.</p></noscript>
 
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+<!-- Google's JS client is for the website only. Inside the Android app every
+     Google call is native (Play services Authorization API); loading this there
+     starts a browser OAuth flow from a WebView origin, which Google refuses with
+     origin_mismatch. -->
+<script>
+  (function () {
+    if (window.MIAndroid) return;               /* the Android app: native only */
+    var s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true; s.defer = true;
+    document.head.appendChild(s);
+  })();
+</script>
 <script src="config.js?v=2.15.0"></script>
 <script src="vendor/supabase.js"></script>
 <script src="core.js?v=2.15.0"></script>
