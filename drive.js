@@ -537,6 +537,8 @@ var Drive = (function () {
           lines.push('الحساب اللي اتجرّب: مفيش حساب متسجل لسه');
         }
         lines.push('اختيار الحساب: ' + (j.chooserLaunched === true ? 'اتفتح' : 'مافتحش'));
+        if (j.versionName) lines.push('إصدار التطبيق: ' + U.esc(j.versionName) + ' (' + j.versionCode + ')');
+        if (j.loaderClassOk === false) lines.push('مكتبة androidx.loader: ناقصة في النسخة دي');
         try {
           if (window.MIAndroid && window.MIAndroid.driveLastIntent) {
             var li = String(window.MIAndroid.driveLastIntent() || '');
@@ -744,8 +746,16 @@ var Drive = (function () {
         if (!txt) txt = 'اتمنع فتح لينك برّه التطبيق: ' + blocked;
         var U = window.UI;
         if (!U) return;
+        var head = '';
+        try {
+          if (window.MIAndroid && window.MIAndroid.driveDiagnose) {
+            var dj = JSON.parse(String(window.MIAndroid.driveDiagnose() || '{}'));
+            head = '<div class="kv" style="margin-bottom:8px"><span>الإصدار</span><span>' +
+              U.esc(String(dj.versionName || '?')) + ' (' + (dj.versionCode || 0) + ')</span></div>';
+          }
+        } catch (e) { }
         U.openSheet('آخر مرة التطبيق قفل',
-          '<div style="line-height:1.85">التطبيق قفل آخر مرة وهو بيكلم جوجل. ده اللي حصل، ومحتاجينه عشان يتصلح:</div>' +
+          head + '<div style="line-height:1.85">التطبيق قفل آخر مرة وهو بيكلم جوجل. ده اللي حصل، ومحتاجينه عشان يتصلح:</div>' +
           '<div class="tiny" dir="ltr" style="margin-top:10px;white-space:pre-wrap;text-align:start;line-height:1.5;max-height:240px;overflow:auto">' +
           U.esc(txt.slice(0, 1200)) + '</div>' +
           '<button class="btn block ghost" data-action="drive-clear-crash" type="button" style="margin-top:10px">امسح الرسالة دي</button>' +
