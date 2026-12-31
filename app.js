@@ -246,7 +246,7 @@
           case 'import': html = V.importView(S); break;
           case 'zakat': html = V.zakatView(S); break;
           case 'expenses': html = V.expensesView(S); break;
-          case 'drive': html = V.driveBackups(S); break;
+          case 'drive': html = V.settings(S); break;
           default: html = V.home(S);
         }
         if (INNER[S.view]) {
@@ -259,10 +259,6 @@
     }
 
     view.innerHTML = html;
-    if (S.view === 'drive' && window.Drive && Drive.status().connected &&
-      !S.driveList.loading && !S.driveList.error && !S.driveList.items.length) {
-      loadDriveList(false);
-    }
     renderBanners();
     updateTabs();
     U.runCountUps(view);
@@ -2838,7 +2834,7 @@
           '<div class="tiny muted" style="margin-top:6px;line-height:1.7">' + U.esc(oldLine) + ' — قراءة بس، ومش بيغيّر حاجة هناك.</div>');
         break;
       }
-      case 'drive-restore-open': U.closeSheet(); S.view = 'drive'; render(); break;
+      case 'drive-restore-open': U.closeSheet(); S.view = 'settings'; render(); break;
       case 'old-server-open': oldServerSheet(); break;
       case 'old-server-pull': oldServerPull(); break;
       case 'backup-import': { var bf = document.getElementById('backupFile'); if (bf) bf.click(); break; }

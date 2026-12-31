@@ -212,6 +212,35 @@ var Drive = (function () {
     }).then(function (r) { return r.json(); }).then(function (d) { remoteFileId = d.id; return d.id; });
   }
 
+  var DATED_PREFIX = 'my-income-backup-';
+  var KEEP_DATED = 5;
+
+  function createDatedFile(name, body) {
+    var b = 'mi' + Math.random().toString(16).slice(2);
+    var meta = JSON.stringify({ name: name });
+    return api(UPLOAD + '/files?uploadType=multipart&fields=id,name,createdTime', {
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/related; boundary=' + b },
+      body: multipartBody(b, meta, body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  /* the five newest dated copies stay; older ones go, so the history he asked
+     for exists without the folder growing without limit */
+  function pruneDated() {
+    var q = encodeURIComponent("name contains '" + DATED_PREFIX + "' and trashed=false");
+    return api(DRIVE + '/files?spaces=drive&orderBy=createdTime desc&pageSize=50&fields=files(id,name,createdTime)&q=' + q)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var files = ((d && d.files) || []).filter(function (f) { return f.name !== SNAPSHOT_NAME; });
+        var extra = files.slice(KEEP_DATED);
+        return Promise.all(extra.map(function (f) {
+          return api(DRIVE + '/files/' + encodeURIComponent(f.id), { method: 'DELETE' }).catch(function () { });
+        }));
+      })
+      .catch(function () { });
+  }
+
   function writeSnapshot(body) {
     if (remoteFileId) {
       return api(UPLOAD + '/files/' + remoteFileId + '?uploadType=media', {
@@ -313,6 +342,14 @@ var Drive = (function () {
         if (!body) return null;
         return writeSnapshot(body);
       })
+      .then(function (res) {
+        if (!body) return null;
+        var name = 'my-income-backup-' + stamp() + '.json';
+        return createDatedFile(name, body).then(function (f) {
+          out.dated = f && f.name;
+          return pruneDated();
+        }).catch(function () { /* the live copy is what matters; a missed dated copy is not a failed save */ });
+      })
       .then(function (id) {
         if (!body) return null;
         state.lastAt = new Date().toISOString();
@@ -349,9 +386,18 @@ var Drive = (function () {
 
   function listBackups() {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
-    return findSnapshot().then(function (f) {
-      if (!f) return [];
-      return [{ id: f.id, name: f.name, at: f.modifiedTime, size: 0, keep: true }];
+    var q = encodeURIComponent("name contains '" + DATED_PREFIX + "' and trashed=false");
+    return Promise.all([
+      findSnapshot(),
+      api(DRIVE + '/files?spaces=drive&orderBy=createdTime desc&pageSize=50&fields=files(id,name,createdTime,size)&q=' + q)
+        .then(function (r) { return r.json(); })
+        .then(function (d) { return (d && d.files) || []; })
+        .catch(function () { return []; })
+    ]).then(function (r) {
+      var live = r[0] ? [{ id: r[0].id, name: r[0].name, at: r[0].modifiedTime, size: 0, live: true, keep: true }] : [];
+      var dated = (r[1] || []).filter(function (f) { return f.name !== SNAPSHOT_NAME; })
+        .map(function (f) { return { id: f.id, name: f.name, at: f.createdTime, size: +f.size || 0 }; });
+      return live.concat(dated);
     });
   }
 

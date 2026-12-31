@@ -250,39 +250,25 @@
   }
 
   /* ============================ settings ============================ */
+  /* The Drive section: one connect control, the account, one save, the last
+     save, the reason when something fails. No links, no second screen. */
   function driveBlock() {
     var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
+    var acct = (window.Drive && Drive.knownEmail) ? Drive.knownEmail() : (st.email || null);
     if (!st.connected) {
       return '<button class="btn block primary" data-action="drive-connect" type="button"' +
         (st.busy || st.connecting ? ' disabled' : '') + '>' +
-        (st.busy || st.connecting ? 'بستنى جوجل…' : 'اربط Google Drive') + '</button>' +
-        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>' +
-        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">لازم يكون فيه حساب جوجل متضاف على الجهاز نفسه. لو مفيش، ضيفه من إعدادات الأندرويد ← الحسابات ← Google. ومن غير حساب، الطريق التاني: صدّر ملف JSON من «المشاركة وتصدير البيانات» وارجعه بـ «رجّع نسختك».</div>' +
-        '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>';
+        (st.busy || st.connecting ? 'بستنى جوجل…' : 'اربط حساب جوجل') + '</button>' +
+        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">نسختك بتتحفظ على حسابك في جوجل درايف بعد أي تعديل. بياناتك على الموبايل شغالة من غير الحساب ده.</div>';
     }
-    var when = '';
-    if (st.lastAt) {
-      var d = new Date(st.lastAt);
-      when = 'آخر نسخة: ' + U.clock(d) + ' — <bdi dir="ltr">' + esc(st.lastName || '') + '</bdi>';
-    } else {
-      when = 'متصل — لسه مفيش نسخة اتحفظت.';
-    }
-    var known = (window.Drive && Drive.knownEmail) ? Drive.knownEmail() : null;
-    return '<div class="kv"><span>الحالة</span><span>متصل</span></div>' +
-      '<div class="kv"><span>الحساب</span><span><bdi dir="ltr">' + esc(known || st.email || '—') + '</bdi></span></div>' +
-      '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
+    return '<div class="kv"><span>الحساب</span><span><bdi dir="ltr">' + esc(acct || '—') + '</bdi></span></div>' +
+      '<button class="btn block primary" data-action="drive-backup" type="button" style="margin-top:10px"' +
+      (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'بينسخ…' : 'احفظ نسخة على Drive') + '</button>' +
+      (st.lastAt ? '<div class="kv" style="margin-top:8px"><span>آخر حفظ</span><span>' + U.clock(new Date(st.lastAt)) + '</span></div>' : '') +
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
-      (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
-      (st.connecting ? '<div class="notice" style="margin-top:8px">بستنى تسجيل جوجل… لو مفيش حاجة ظهرت، استنى شوية وهتلاقي رسالة بتقول إيه اللي حصل.</div>' : '') +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة دلوقتي، الزرار ده.</div>' +
-      '<button class="btn block primary" data-action="drive-backup" type="button" style="margin-top:8px">نسخة على Drive الآن</button>' +
-      '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
-      '<button class="btn block ghost" data-action="drive-connect" type="button" style="margin-top:8px">بدّل الحساب</button>' +
-      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
+      '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:10px">افصل الحساب</button>';
   }
 
-  /* What the last «تحديث من السيرفر» actually did. It stays on the screen, so a
-     failure cannot look like a button that does nothing. */
   function refreshBlock(S) {
     var r = S.refresh || {};
     if (!r.at) return '';
@@ -306,60 +292,6 @@
     return (Math.round(n / 1024 / 1024 * 10) / 10) + ' ميجا';
   }
 
-  function driveBackupsView(S) {
-    var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
-    var list = S.driveList || { loading: false, error: '', items: [] };
-    var head = '<section class="section fade-up">' +
-      '<div class="card">' +
-      '<div class="section-title"><span>النسخ على Drive</span>' +
-      '<span class="small muted">' + (list.items.length ? list.items.length + ' نسخة' : '') + '</span></div>';
-
-    if (!st.connected) {
-      return head +
-        '<div class="empty">' + V.sun(48) + '<h3>Drive مش مربوط</h3>' +
-        '<p>اربط Google Drive الأول من الإعدادات، وبعدها هتقدر تشوف النسخ اللي اتحفظت، تختار اللي يفضل، وتمسح الباقي.</p></div>' +
-        '<button class="btn primary block" data-action="drive-connect" type="button">اربط Google Drive</button>' +
-        '</div></section>';
-    }
-
-    var body;
-    if (list.loading) {
-      body = '<div class="tiny muted" style="margin-top:10px">بجيب النسخ من Drive…</div>' +
-        '<div class="skeleton" style="margin-top:12px"></div><div class="skeleton" style="margin-top:8px;width:70%"></div>';
-    } else if (list.error) {
-      body = '<div class="notice warn" style="margin-top:10px;line-height:1.8">' + esc(list.error) + '</div>' +
-        '<button class="btn ghost block" data-action="drive-list" type="button" style="margin-top:10px">جرّب تاني</button>';
-    } else if (!list.items.length) {
-      body = '<div class="empty">' + V.sun(48) + '<h3>مفيش نسخ لسه</h3>' +
-        '<p>أول ما تحفظ نسخة (تلقائي أو بالزرار) هتظهر هنا.</p></div>';
-    } else {
-      body = list.items.map(function (f) {
-        var d = new Date(f.at);
-        var when = U.clock(f.at) + (isNaN(d.getTime()) ? '' : '');
-        return '<div class="bk-row">' +
-          '<div class="bk-top">' +
-          '<b class="bk-name" dir="ltr">' + esc(f.name) + '</b>' +
-          (f.keep ? '<span class="bk-keep">مختارة تفضل</span>' : '') +
-          '</div>' +
-          '<div class="bk-meta">' + when + (f.size ? ' · ' + kb(f.size) : '') + '</div>' +
-          '<div class="bk-acts">' +
-          '<button class="btn sm" data-action="drive-restore" data-id="' + esc(f.id) + '" data-name="' + esc(f.name) + '" type="button">رجّعها</button>' +
-          '<button class="btn sm ghost" data-action="drive-keep" data-id="' + esc(f.id) + '" data-on="' + (f.keep ? '0' : '1') + '" type="button">' +
-          (f.keep ? 'شيل الاختيار' : 'خليها') + '</button>' +
-          '<button class="btn sm ghost danger" data-action="drive-del" data-id="' + esc(f.id) + '" data-name="' + esc(f.name) + '" type="button">امسحها</button>' +
-          '</div>' +
-          '</div>';
-      }).join('');
-    }
-
-    return head + body +
-      '<div class="tiny muted" style="margin-top:12px;line-height:1.8">التطبيق بيحفظ آخر ٥ نسخ لوحده. اللي تختار «خليها» مش بيتمسح حتى لو بقى أقدم من الخمسة.</div>' +
-      '<button class="btn ghost block" data-action="drive-list" type="button" style="margin-top:10px">حدّث القايمة</button>' +
-      '</div></section>';
-  }
-
-  /* When the phone last took its own copy, and what is in it. The copy is
-     automatic, so the screen has to show that it happened rather than a button. */
   function phoneCopyLine(S) {
     var st = (window.Offline && window.Offline.status) ? window.Offline.status() : null;
     if (!st) return '<div class="kv"><span>نسخة على الموبايل</span><span>بعد أي تعديل</span></div>';
@@ -570,7 +502,8 @@
   V.sources = sources;
   V.sourcePage = sourcePage;
   V.settings = settings;
-  V.driveBackups = driveBackupsView;
+  /* the old Drive screen is gone: the route shows the settings section */
+  V.driveBackups = function () { return ''; };
   V.exportView = exportView;
   V.marksSheet = marksSheet;
   V.expenseSheet = expenseSheet;
