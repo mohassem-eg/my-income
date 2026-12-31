@@ -233,7 +233,7 @@
         switch (S.view) {
           case 'landing': html = V.landing(S); break;
           case 'notes': html = V.notes(S); break;
-          case 'source': html = V.sourcePage(S); break;
+          case 'source': html = V.dailySource(S); break;
           case 'months': html = V.months(S); break;
           case 'month': html = V.monthDetails(S); break;
           case 'sheet': html = V.monthSheet(S); break;
@@ -1997,6 +1997,10 @@
       render();
       if (report) U.toast('اتحدّث من السيرفر — ' + S.entries.length + ' سجل', 'good');
       setTimeout(cleanupDetailNames, 800);
+      /* the same name twice is never what he wants: three Side Clinic cards was
+         three rows with the same name. This runs once a session, after the data
+         is in, and moves every row onto the copy that carries the rows. */
+      if (!S._merged) { S._merged = true; setTimeout(function () { mergeDuplicateSources().catch(function () {}); }, 600); }
       return ensureDefaults();
     }).catch(function (err) {
       S.errorText = DB.describe(err);
@@ -2048,6 +2052,48 @@
     return extra.reduce(function (chain, s) {
       return chain.then(function () { return DB.deleteSource(s.id).catch(function () {}); });
     }, Promise.resolve()).then(function () { return loadData(true); }).then(function () { return extra.length; });
+  }
+
+  /* One source name, one card. Keep the copy that carries rows, move the rows of
+     the others onto it, then remove them — and never remove a row with data. */
+  function mergeDuplicateSources() {
+    if (!online()) return Promise.resolve(0);
+    var groups = {};
+    (S.sources || []).forEach(function (s) {
+      var k = String(s.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      (groups[k] = groups[k] || []).push(s);
+    });
+    var countFor = function (s) {
+      var n = 0;
+      (S.entries || []).forEach(function (e) { if (String(e.source_id) === String(s.id)) n++; });
+      return n;
+    };
+    var plans = [];
+    Object.keys(groups).forEach(function (k) {
+      var list = groups[k];
+      if (list.length < 2) return;
+      list.sort(function (a, b) { return countFor(b) - countFor(a); });
+      plans.push({ keeper: list[0], others: list.slice(1) });
+    });
+    if (!plans.length) return Promise.resolve(0);
+    var chain = Promise.resolve(), moved = 0;
+    plans.forEach(function (p) {
+      p.others.forEach(function (dup) {
+        (S.entries || []).forEach(function (e) {
+          if (String(e.source_id) !== String(dup.id)) return;
+          moved++;
+          chain = chain.then(function () {
+            return DB.updateEntry(e.id, { source_id: p.keeper.id }).catch(function () {});
+          });
+        });
+        (S.details || []).forEach(function (d) {
+          if (String(d.source_id) !== String(dup.id)) return;
+          chain = chain.then(function () { return DB.deleteDetail(d.id).catch(function () {}); });
+        });
+        chain = chain.then(function () { return DB.deleteSource(dup.id).catch(function () {}); });
+      });
+    });
+    return chain.then(function () { return loadData(true); }).then(function () { return moved; });
   }
 
   /* Show or hide the password he is typing. It never submits the form and never
@@ -2915,6 +2961,21 @@
       case 'backup-import': { var bf = document.getElementById('backupFile'); if (bf) bf.click(); break; }
       case 'backup-confirm': backupRestore(); break;
       case 'src-open': S.openSource = d.id; S.openDetail = null; S.prev = 'sources'; S.view = 'source'; render(); break;
+      case 'src-add': {
+        /* what came in that day, written straight into the same records the
+           totals read, so the month figure moves at once */
+        var amtEl = document.getElementById('srcAmt');
+        var dateEl = document.getElementById('srcDate');
+        var amt = C.parseAmount(amtEl ? amtEl.value : '');
+        if (amt === null || !(amt > 0)) { U.toast('اكتب المبلغ بالأرقام', 'bad'); break; }
+        var day = (dateEl && dateEl.value) ? String(dateEl.value) : C.todayISO();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) day = C.todayISO();
+        DB.addEntry({ entry_date: day, source_id: S.openSource, amount: amt, detail: null })
+          .then(function () { return loadData(true); })
+          .then(function () { U.toast('اتحفظ', 'good'); render(); })
+          .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
       case 'src-back': S.view = 'sources'; S.openDetail = null; render(); break;
       case 'back': flushAutosave(); S.view = S.prev || 'landing'; S.openDetail = null; render(); break;
       case 'det-toggle': S.openDetail = (String(S.openDetail || '') === String(d.key)) ? null : d.key; render(); break;
