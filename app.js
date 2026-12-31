@@ -2301,6 +2301,11 @@
     Array.prototype.forEach.call(view.querySelectorAll('[data-box]'), function (el) {
       out[el.getAttribute('data-box')] = el.value;
     });
+    /* the day he picked for each new amount, kept beside the amount itself */
+    S.sheetDates = {};
+    Array.prototype.forEach.call(view.querySelectorAll('[data-date]'), function (el) {
+      S.sheetDates[el.getAttribute('data-date')] = el.value;
+    });
     return out;
   }
 
@@ -2325,6 +2330,32 @@
     wrap.insertBefore(box, btn || null);
     S.extraBoxes = S.extraBoxes || {};
     S.extraBoxes[key] = blanks + 1;
+    /* the new amount needs its own day as well: copy the day box already on the
+       line, so the month limits and the default stay exactly the same */
+    var lineEl = (wrap.closest ? wrap.closest('.ml-line') : null) || wrap.parentNode;
+    var dates = (lineEl && lineEl.nextElementSibling && lineEl.nextElementSibling.classList &&
+      lineEl.nextElementSibling.classList.contains('ml-dates')) ? lineEl.nextElementSibling
+      : (lineEl && lineEl.parentNode ? lineEl.parentNode.querySelector('.ml-dates') : null);
+    if (dates) {
+      var item = document.createElement('label');
+      item.className = 'ml-date-item';
+      var lbl = document.createElement('span');
+      lbl.className = 'tiny muted';
+      var d = document.createElement('input');
+      d.className = 'ml-date';
+      d.type = 'date';
+      d.setAttribute('data-date', key + '#n' + blanks);
+      /* the limits and the default come from the line itself, so the day can never
+         fall outside the month being saved */
+      d.value = dates.getAttribute('data-dflt') || '';
+      if (dates.getAttribute('data-min')) d.min = dates.getAttribute('data-min');
+      if (dates.getAttribute('data-max')) d.max = dates.getAttribute('data-max');
+      item.appendChild(lbl); item.appendChild(d);
+      dates.appendChild(item);
+      Array.prototype.forEach.call(dates.querySelectorAll('.ml-date-item .tiny'), function (el, i) {
+        el.textContent = 'تاريخ المبلغ ' + (i + 1);
+      });
+    }
     if (box.focus) box.focus();
   }
 
@@ -2357,11 +2388,19 @@
       var today = C.todayISO();
       return today.slice(0, 7) === year + '-' + ('0' + month).slice(-2) ? today : year + '-' + ('0' + month).slice(-2) + '-01';
     })();
+    var monthPrefix = year + '-' + ('0' + month).slice(-2) + '-';
+    /* the day he picked, or the day it is, never nothing: an amount with no date
+       would vanish from every month */
+    var dateFor = function (op) {
+      var picked = (S.sheetDates || {})[op.boxId];
+      if (typeof picked === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(picked) && picked.indexOf(monthPrefix) === 0) return picked;
+      return fallbackDate;
+    };
     var work = plan.ops.map(function (op) {
       if (op.kind === 'delete') return DB.deleteEntry(op.entryId);
       if (op.kind === 'update') return DB.updateEntry(op.entryId, { amount: op.amount });
       return DB.addEntry({
-        entry_date: fallbackDate, source_id: op.line.sourceId, amount: op.amount,
+        entry_date: dateFor(op), source_id: op.line.sourceId, amount: op.amount,
         detail: op.line.label || null
       });
     });

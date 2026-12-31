@@ -679,7 +679,7 @@
           var v2 = parseAmount(raw2);
           if (v2 === null) continue;
           lineTotal += v2;
-          ops.push({ kind: 'insert', line: l, amount: v2 });
+          ops.push({ kind: 'insert', line: l, amount: v2, boxId: bid });
         }
         total += lineTotal;
       });

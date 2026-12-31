@@ -208,13 +208,16 @@
       '</div>' +
 
       '<div class="hero-total fade-up">' +
-      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span><span>إجمالي الدخل</span></div>' +
-      '<div class="ht-amt"><span data-countup="' + total + '">0</span> <span class="ht-cur">ج.م</span></div>' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span><span>فاضل الشهر — الادخار</span></div>' +
+      '<div class="ht-amt">' + (money.net === null ? '<span class="muted" style="font-size:20px">—</span>'
+        : '<span data-countup="' + money.net + '">0</span>') + ' <span class="ht-cur">ج.م</span></div>' +
+      '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
+      '<div><span>الدخل</span><b>' + fmt(total) + '</b></div>' +
+      '<div><span>المصاريف</span><b>' + (money.expense === null ? 'لا يوجد رقم' : fmt(money.expense)) + '</b></div>' +
+      '</div>' +
       '</div>' +
 
       '<div class="mdet-rows">' +
-      '<div class="kv"><span>المصاريف</span><span>' + (money.expense === null ? '<span class="muted">لا يوجد رقم</span>' : fmt(money.expense) + ' ج.م') + '</span></div>' +
-      '<div class="kv"><span>الادخار</span><span>' + (money.net === null ? '<span class="muted">—</span>' : '<b class="green">' + fmt(money.net) + ' ج.م</b>') + '</span></div>' +
       '<div class="kv"><span>مقارنة بالشهر اللي فات</span><span>' + U.deltaBadge(change) + '</span></div>' +
       '</div>' +
       '<button class="btn sm ghost block" data-action="edit-expense" data-year="' + year + '" data-month="' + month + '" type="button" style="margin:6px 0 14px">' +
@@ -557,7 +560,7 @@
 
   /* Every amount on a line is its own box. «+» adds another one for the same
      line, so two operations in one month are two numbers, not one. */
-  function amountInput(line, values, source, extra) {
+  function amountInput(line, values, source, extra, opts) {
     var vals = values || {};
     var boxes = (line.entries || []).map(function (e, i) {
       var id = line.key + '#' + i;
@@ -578,6 +581,27 @@
     }
     var carried = !!line.carried;
     var many = boxes.length > 1;
+    /* Every amount he adds on the source page carries its own day. The day is kept
+       inside the month being entered, so it can never move an amount out of it. */
+    var datesHtml = '';
+    if (opts && opts.dates) {
+      var oy = +opts.year, om = +opts.month;
+      var lastDay = new Date(oy, om, 0).getDate();
+      var pad2 = function (n) { return ('0' + n).slice(-2); };
+      var minD = oy + '-' + pad2(om) + '-01';
+      var maxD = oy + '-' + pad2(om) + '-' + pad2(lastDay);
+      var todayISO = C.todayISO();
+      var dflt = todayISO.slice(0, 7) === oy + '-' + pad2(om) ? todayISO : minD;
+      var items = [];
+      for (var k = 0; k < blanks; k++) {
+        var did = line.key + '#n' + k;
+        items.push('<label class="ml-date-item"><span class="tiny muted">تاريخ المبلغ' +
+          (blanks > 1 ? ' ' + (k + 1) : '') + '</span>' +
+          '<input class="ml-date" type="date" data-date="' + esc(did) + '" value="' + esc(dflt) +
+          '" min="' + minD + '" max="' + maxD + '"></label>');
+      }
+      datesHtml = '<div class="ml-dates" data-min="' + minD + '" data-max="' + maxD + '" data-dflt="' + dflt + '">' + items.join('') + '</div>';
+    }
     return '<div class="ml-line' + (many ? ' many' : '') + '">' +
       (line.label
         ? '<span class="ml-lbl">' + esc(line.label) + '</span>'
@@ -592,7 +616,7 @@
           '" placeholder="—" aria-label="' + esc(line.label || 'المبلغ') + '">';
       }).join('') +
       '<button class="ml-addbox" type="button" data-action="add-box" data-key="' + esc(line.key) + '" aria-label="ضيف مبلغ">+</button>' +
-      '</div></div>';
+      '</div></div>' + datesHtml;
   }
 
   /* The button tells the truth: a source is pinned only when a pinned amount is
@@ -837,11 +861,11 @@
       '</select></div>' +
 
       '<div class="hero-total">' +
-      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>إجمالي المصاريف ' + C.monthName(month) + '</div>' +
-      '<div class="ht-amt" id="exTotal">' + fmt(board.total) + '</div>' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>اللي حوشته في ' + C.monthName(month) + '</div>' +
+      '<div class="ht-amt" id="exSavedBig">' + (savedMonth === null ? '<span class="muted" style="font-size:20px">—</span>' : fmt(savedMonth)) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
       '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
-      '<div><span>اللي حوشته الشهر ده</span><b id="exSaved">' + (savedMonth === null ? '—' : fmt(savedMonth)) + '</b></div>' +
+      '<div><span>إجمالي المصاريف</span><b id="exTotal">' + fmt(board.total) + '</b></div>' +
       '<div><span>دخل الشهر</span><b>' + (monthIncome.income === null ? '—' : fmt(monthIncome.income)) + '</b></div>' +
       '</div></div>' +
 
@@ -873,7 +897,6 @@
       '<div class="kv"><span>مصاريف أساسية</span><span>' + (board.basic.has ? fmt(board.basic.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
       '<div class="kv"><span>مصاريف أخرى</span><span>' + (board.other.has ? fmt(board.other.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
       '<div class="kv"><span>إجمالي مصاريف الشهر</span><span>' + (monthHasFigures ? fmt(C.round2(board.total)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
-      '<div class="kv total"><span>اللي حوشته في الشهر</span><span>' + (savedMonth === null ? 'لا توجد بيانات' : fmt(savedMonth) + ' ج.م') + '</span></div>' +
       '<div class="divider"></div>' +
       '<div class="section-title"><span>السنة ' + year + '</span></div>' +
       '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? 'لا توجد بيانات' : fmt(yearIncome.income) + ' ج.م') + '</span></div>' +
@@ -893,7 +916,9 @@
         '<button class="btn ghost block" data-action="zakat-retry" type="button">جرّب تاني</button>' +
         '</div></section>';
     }
-    var year = S.zakatYear || (z.years[0] || new Date().getFullYear());
+    /* the year must be a plain number here: z.years rows are objects, and printing
+       one of them put «[object Object]» on the screen wherever the year shows */
+    var year = +S.zakatYear || C.zakatYears(z.years, z.payments, z.entries)[0] || new Date().getFullYear();
     var sum = C.zakatSummary(z.years, z.payments, year,
       z.entriesReady === false ? null : (z.entries || []));
     var hasPrev = sum.carryIn > 0;
@@ -917,14 +942,14 @@
       '</div>' +
 
       '<div class="hero-total" style="margin-top:12px">' +
-      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>الزكاة المستحقة ' + year + '</div>' +
-      '<div class="ht-amt" id="zkDue">' + fmt(sum.due) + '</div>' +
+      '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>فاضل زكاة ' + year + '</div>' +
+      '<div class="ht-amt" id="zkLeft">' + fmt(sum.remaining) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
       '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
           '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
-          '<div><span>فاضل</span><b id="zkLeft">' + fmt(sum.remaining) + '</b></div></div>' +
+          '<div><span>المستحقة</span><b id="zkDue">' + fmt(sum.due) + '</b></div></div>' +
       '<div class="ht-sub" id="zkLeftLine">' + (sum.remaining > 0
-        ? 'فاضل ' + money(sum.remaining) + ' لسه ما اتصرفوش'
+        ? 'من أصل ' + money(sum.due) + ' — لسه ما اتصرفوش'
         : 'تمام، مفيش باقي على السنة دي') + '</div>' +
       '</div>' +
 

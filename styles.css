@@ -880,3 +880,11 @@ input.ml-amt{
 .sc2-val { flex: 0 0 auto; }
 .sc2-act { flex: 0 0 auto; opacity: .9; }
 .sc2-act.danger { color: #f28b82; }
+
+/* The day each new amount belongs to, under the amount boxes on the source page */
+.ml-dates{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ml-date-item{display:flex;align-items:center;gap:6px}
+.ml-date-item input.ml-date{width:150px;padding:7px 9px;border-radius:9px;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);
+  color:inherit;font:inherit;font-size:13px}
+.ml-date-item input.ml-date::-webkit-calendar-picker-indicator{filter:invert(.8);opacity:.8}

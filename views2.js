@@ -113,7 +113,7 @@
       var entryBlock = block ? '<div class="ml-table src-entry">' +
         block.lines.map(function (l) {
           var on = Object.prototype.hasOwnProperty.call(pins, C.pinKey(l.label));
-          return '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0) +
+          return '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0, { dates: true, year: my, month: mm }) +
             '<button class="line-pin' + (on ? ' on' : '') + '" data-action="pin-line" data-source="' + esc(s.id) +
             '" data-label="' + esc(l.label === null ? '' : l.label) + '" type="button" aria-pressed="' + (on ? 'true' : 'false') +
             '" aria-label="تثبيت المبلغ">' + (on ? 'مثبّت' : 'تثبيت') + '</button></div>';
@@ -218,7 +218,7 @@
         '</button>';
       if (!open) return head;
       return '<div class="det-open">' + head +
-        '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0) +
+        '<div class="src-line">' + V.amountInput(l, values, s, (S.extraBoxes || {})[l.key] || 0, { dates: true, year: my, month: mm }) +
         '<button class="line-pin' + (on ? ' on' : '') + '" data-action="pin-line" data-source="' + esc(s.id) +
         '" data-label="' + esc(l.label === null ? '' : l.label) + '" type="button" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         (on ? 'مثبّت' : 'تثبيت') + '</button></div>' +
