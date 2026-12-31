@@ -328,8 +328,23 @@
     var st = stats(entries, year);
     var ex = expenseStats(expenses, year);
     var income = st.monthsWithData ? st.yearTotal : null;
-    var net = (income !== null && ex.monthsWithData === st.monthsWithData && ex.monthsWithData > 0)
-      ? round2(income - ex.yearTotal) : null;
+    /* Equal counts of months are not the same months: a year with income in
+       January and an expense figure in December has two months of data and no
+       savings to speak of. The net is only a net when both sides cover exactly
+       the same months. */
+    var incMonths = {}, expMonths = {};
+    (entries || []).forEach(function (e) { if (yearOf(e) === +year) incMonths[monthOf(e)] = true; });
+    (expenses || []).forEach(function (x) {
+      if (+x.year !== +year) return;
+      var amt = x.amount;
+      if (amt === null || amt === undefined || String(amt).trim() === '') return;
+      expMonths[+x.month] = true;
+    });
+    var incKeys = Object.keys(incMonths), expKeys = Object.keys(expMonths);
+    var sameMonths = incKeys.length > 0 &&
+      incKeys.every(function (k) { return expMonths[k]; }) &&
+      expKeys.every(function (k) { return incMonths[k]; });
+    var net = (income !== null && sameMonths) ? round2(income - ex.yearTotal) : null;
     return {
       year: +year,
       income: income,
@@ -529,8 +544,12 @@
     var subtotal = round2(blocks.reduce(function (a, b) {
       return a + b.lines.reduce(function (x, l) { return x + (l.amount || 0); }, 0);
     }, 0));
+    /* The extras are shown on the sheet, so they are part of the number at the
+       bottom: a row on the screen that the total ignores is a total that lies. */
+    var extrasTotal = round2(extras.reduce(function (a, e) { return a + num(e.amount); }, 0));
 
-    return { year: +year, month: +month, blocks: blocks, extras: extras, subtotal: subtotal };
+    return { year: +year, month: +month, blocks: blocks, extras: extras, subtotal: subtotal,
+      extrasTotal: extrasTotal, monthTotal: round2(subtotal + extrasTotal) };
   }
 
   /* What the sheet would do if saved: which lines change, and what that means. */

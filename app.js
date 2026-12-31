@@ -4,7 +4,7 @@
 
   var C = window.Core, DB = window.DB, U = window.UI, V = window.Views;
   var CFG = window.MY_INCOME_CONFIG || {};
-  var APP_VERSION = '2.14.4';
+  var APP_VERSION = '2.15.0';
 
   /* Which sources repeat their numbers into a new month. Kept on this phone, per
      account: nothing is written to the server until he saves a month. */
@@ -70,14 +70,75 @@
   /* ------------------------------------------------------------------ helpers */
   function online() { return navigator.onLine !== false; }
 
+  /* ---------------- fingerprint lock ----------------
+     The app opens locked when he turned the lock on and the phone can actually
+     ask for a fingerprint. Anything that stops the prompt from running opens the
+     app instead: the lock is never the reason he cannot get in. */
+  var FP_KEY = 'mi-fingerprint';
+  function fpWanted() { try { return localStorage.getItem(FP_KEY) === '1'; } catch (e) { return false; } }
+  function fpSet(on) { try { localStorage.setItem(FP_KEY, on ? '1' : '0'); } catch (e) {} }
+  function fpAvailable() {
+    try { return !!(window.MIAndroid && window.MIAndroid.fingerprintAvailable && window.MIAndroid.fingerprintAvailable()); }
+    catch (e) { return false; }
+  }
+  function fpAsk() {
+    try {
+      if (window.MIAndroid && window.MIAndroid.askFingerprint) { window.MIAndroid.askFingerprint(); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  /* the native side answers here: ok opens, unavailable opens too (never lock
+     him out), anything else keeps the app closed with a retry */
+  window.MIFingerprint = {
+    done: function (result) {
+      var r = String(result || '');
+      if (r === 'ok' || r === 'unavailable') {
+        S.locked = false;
+        S.fpError = '';
+        render();
+        return;
+      }
+      S.fpError = (r === 'cancelled') ? 'لازم البصمة عشان تفتح التطبيق.' : 'البصمة مش متطابقة. جرّب تاني.';
+      render();
+    }
+  };
+
+  window.MY_INCOME_FP = fpWanted;
+
+  function lockView() {
+    return '<div class="lock-screen" style="position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:#0e1116">' +
+      '<div style="font-size:46px;line-height:1">🔒</div>' +
+      '<h2 style="margin:0;color:#fff">دخلي</h2>' +
+      '<p style="max-width:280px;line-height:1.8;color:#aab4c0;font-size:14px;margin:0">التطبيق مقفول بالبصمة. حط إصبعك عشان تفتح.</p>' +
+      (S.fpError ? '<div class="notice warn" style="max-width:300px">' + U.esc(S.fpError) + '</div>' : '') +
+      '<button class="btn primary block" data-action="fp-retry" type="button" style="max-width:280px">افتح بالبصمة</button>' +
+      '</div>';
+  }
+
+  /* The version of the shape of the data on this phone. It only ever goes up: a
+     build that finds a newer number than it knows does not lower it, so data
+     written by a newer copy is never treated as an older shape. */
+  var SCHEMA = 3;
+  function guardSchema() {
+    var KEY = 'mi-schema';
+    var was = 0;
+    try { was = parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch (e) { was = 0; }
+    if (was > SCHEMA) { S.schemaAhead = was; return; }
+    try { localStorage.setItem(KEY, String(SCHEMA)); } catch (e) {}
+  }
+
   function cacheKey() { return CACHE_PREFIX + (S.user ? S.user.id : 'anon'); }
 
   function saveCache() {
     try {
       localStorage.setItem(cacheKey(), JSON.stringify({
         sources: S.sources, details: S.details, entries: S.entries, marks: S.marks,
-        expenses: S.expenses, loadedAt: S.loadedAt
+        expenses: S.expenses, loadedAt: S.loadedAt,
+        zakat: S.zakat || null, notes: S.notes || null, expItems: S.expItems || null, pins: S.pins || null
       }));
+      try { localStorage.setItem('mi-last-cache', cacheKey()); } catch (e) {}
     } catch (e) {}
   }
 
@@ -92,6 +153,10 @@
   }
 
   function applyData(d) {
+    if (d.zakat) S.zakat = d.zakat;
+    if (d.notes) S.notes = d.notes;
+    if (d.expItems) S.expItems = d.expItems;
+    if (d.pins) S.pins = d.pins;
     S.sources = C.paintSources(C.sortSources(d.sources || []));
     S.details = d.details || [];
     S.entries = d.entries || [];
@@ -135,6 +200,12 @@
 
   /* ------------------------------------------------------------------ render */
   function render() {
+    if (S.locked) {
+      view.innerHTML = lockView();
+      tabs.hidden = true;
+      topbarActions.innerHTML = '';
+      return;
+    }
     var html = '';
     var signedIn = !!S.user;
 
@@ -142,7 +213,10 @@
       html = V.setup();
       tabs.hidden = true;
       topbarActions.innerHTML = '';
-    } else if (!signedIn) {
+    } else if (S.status === 'auth' && (!signedIn || S.localOnly)) {
+      /* the sign-in screen is shown only when he asks for it from الإعدادات,
+         and it opens from a local session too — that is where an account is
+         connected to a phone that has been used with none */
       html = V.auth(S);
       tabs.hidden = true;
       topbarActions.innerHTML = '';
@@ -263,19 +337,33 @@
   function renderBanners() {
     var out = '';
     var sync = (S.user && DB.syncState) ? DB.syncState() : null;
-    if (S.user && sync && sync.state === 'offline') {
+    /* The banner names the real reason, in his words. With no account there is
+       nowhere to send anything, and that is not "offline": calling it offline
+       while his internet is fine is what made him ask what was wrong. */
+    var noAccount = !S.user || S.user.local || (sync && sync.local);
+    var waiting = sync ? ((sync.pending || 0) + (sync.failed || 0)) : 0;
+    if (noAccount) {
+      out += '<div class="banner">محلي على الجهاز — مفيش حساب متصل، والتعديلات محفوظة هنا' +
+        (waiting ? ' (' + waiting + ' تعديل)' : '') + '.</div>';
+    } else if (sync && sync.state === 'offline') {
       out += '<div class="banner warn">أوفلاين — أي تعديل بيتحفظ على الموبايل وبيظهر زي ما هو، وهيروح للسيرفر لوحده أول ما النت يرجع' +
         (sync.pending ? ' (فيه ' + sync.pending + ' تعديل مستني)' : '') + '.</div>';
-    } else if (S.user && sync && sync.pending) {
-      out += '<div class="banner">فيه ' + sync.pending + ' تعديل مستني الرفع على السيرفر…</div>';
-    } else if (S.user && sync) {
+    } else if (sync && sync.pending) {
+      out += '<div class="banner">بيرفع ' + sync.pending + ' تعديل على السيرفر…</div>';
+    }
+    if (!noAccount && sync && sync.failed) {
+      /* rows the server would not take: they are still on the phone, and he can
+         see them instead of wondering why a number never arrived */
+      out += '<div class="banner warn">فيه ' + sync.failed + ' تعديل مش قادر يطلع للسيرفر. لسه محفوظ على الموبايل.' +
+        '<button class="btn sm" data-action="retry-failed" type="button" style="margin-top:8px">جرّب ترفعهم تاني</button></div>';
+    } else if (!noAccount && sync && !sync.pending && !sync.failed) {
       out += '<div class="sync-pill">متزامن</div>';
     }
-    if (S.user && !sync && !online()) {
+    if (!noAccount && !sync && !online()) {
       /* no offline layer behind this build: say it plainly rather than pretend */
       out += '<div class="banner warn">أوفلاين — التعديلات مش هتتحفظ لحد ما النت يرجع.' +
         (S.loadedAt ? ' اللي شايفه من آخر مزامنة ' + U.ago(S.loadedAt) + '.' : '') + '</div>';
-    } else if (S.user && S.status === 'stale') {
+    } else if (!noAccount && S.status === 'stale') {
       out += '<div class="banner warn">مش قادر أحدّث من السيرفر' +
         (S.errorText ? ': ' + U.esc(S.errorText) : '') +
         '. اللي شايفه بيانات آخر مزامنة ' + U.ago(S.loadedAt) + ' — مش محدّثة. بياناتك على السيرفر زي ما هي.' +
@@ -302,6 +390,13 @@
 
   /* ------------------------------------------------------------------ auth */
   function boot() {
+    guardSchema();
+    /* before anything is drawn: is this phone able to ask for a fingerprint at
+       all? If not, the lock is skipped rather than leaving him outside. */
+    S.locked = false;
+    S.fpError = '';
+    if (fpWanted() && fpAvailable()) S.locked = true;
+    if (S.locked) setTimeout(function () { if (S.locked) fpAsk(); }, 250);
     if ('serviceWorker' in navigator) {
       /* A new build must reach his phone without him clearing anything: check for a
          new worker on every open, and reload once when it takes over. */
@@ -329,7 +424,7 @@
       S.status = 'setup'; render(); return;
     }
     DB.onChange(function (event, session) {
-      if (event === 'SIGNED_OUT') { S.user = null; S.status = 'auth'; render(); }
+      if (event === 'SIGNED_OUT') { S.user = null; openLocalOnly(); }
       else if (event === 'SIGNED_IN' && session && session.user && (!S.user || S.user.id !== session.user.id)) {
         startSession(session.user);
       }
@@ -345,8 +440,8 @@
     }
     DB.getUser().then(function (user) {
       if (user) startSession(user);
-      else { S.status = 'auth'; render(); }
-    }).catch(function () { S.status = 'auth'; render(); });
+      else openLocalOnly();
+    }).catch(function () { openLocalOnly(); });
 
     window.addEventListener('hashchange', function () {
       if (HASH_LOCK) return;
@@ -359,7 +454,80 @@
       push.then(function () { return flushOffline(); }).then(function () { return loadData(); });
     });
     window.addEventListener('offline', function () { renderBanners(); });
+
+    /* the queue changes on its own — a flush finishing, a row going up after a
+       retry — so the banner has to follow the queue, not only the browser's
+       online/offline events */
+    if (DB.onSync) {
+      DB.onSync(function (st) {
+        try { renderBanners(); } catch (e) {}
+        /* a finished flush means the screen's own rows may be stale */
+        if (st && st.state === 'synced' && !st.pending && S.status === 'ready' && !S.locked) {
+          try { render(); } catch (e) {}
+        }
+      });
+    }
+
+    /* and it is re-checked on a timer and whenever he comes back to the app:
+       neither event fires reliably in a WebView */
+    setInterval(function () {
+      if (S.locked) return;
+      try { flushOffline(); } catch (e) {}
+      try { renderBanners(); } catch (e) {}
+    }, 20000);
+    function recheckNow() {
+      if (S.locked) return;
+      try { flushOffline(); } catch (e) {}
+      try { renderBanners(); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { flushTyped(); return; }
+      recheckNow();
+    });
+    window.addEventListener('pagehide', flushTyped);
+    window.addEventListener('focus', recheckNow);
+    window.addEventListener('pageshow', recheckNow);
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installPrompt = e; });
+  }
+
+  /* Anything typed but not yet sent because the debounce had not fired: send it
+     now, so leaving the screen or closing the app cannot drop it. */
+  function flushTyped() {
+    try {
+      Object.keys(zkTimer || {}).forEach(function (id) {
+        if (zkTimer[id]) { clearTimeout(zkTimer[id]); zkTimer[id] = null; zakatSaveEntry(id); }
+      });
+      Object.keys(slotTimer || {}).forEach(function (slot) {
+        if (slotTimer[slot]) { clearTimeout(slotTimer[slot]); slotTimer[slot] = null; saveExpenseSlot(slot); }
+      });
+    } catch (e) {}
+  }
+
+  /* No account, or the session expired: open on the phone's own copy. Nothing is
+     hidden and nothing is blocked — the account is only needed for syncing, and
+     that lives in الإعدادات. */
+  function openLocalOnly() {
+    var cached = null, lastKey = null;
+    try {
+      lastKey = localStorage.getItem('mi-last-cache');
+      if (lastKey) { var raw = localStorage.getItem(lastKey); if (raw) cached = JSON.parse(raw); }
+    } catch (e) { cached = null; }
+    if (!cached) cached = readCache();
+    /* the phone's own copy opens as a normal session, just without a server:
+       every screen keeps working, and الإعدادات offers the sign-in */
+    var localId = 'local';
+    try { if (lastKey) localId = String(lastKey).split('.').pop() || 'local'; } catch (e) {}
+    S.user = { id: localId, email: '', local: true };
+    S.email = '';
+    S.localOnly = true;
+    S.status = 'ready';
+    if (cached && Array.isArray(cached.entries)) applyData(cached);
+    else { S.sources = S.sources || []; S.details = S.details || []; S.entries = S.entries || []; S.marks = S.marks || []; S.expenses = S.expenses || []; }
+    parseHash();
+    render();
+    /* the phone's own store is the real source of truth here, not the screen
+       cache: read it, and let the six default sources be made locally */
+    try { Promise.resolve(loadData(true)).catch(function () {}); } catch (e) {}
   }
 
   function startSession(user) {
@@ -391,7 +559,6 @@
   }
 
   function noteNew() {
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.saveNote(S.user && S.user.id, null, '', '').then(function (row) {
       S.notes = S.notes || { ready: true, notes: [] };
       S.notes.notes = (S.notes.notes || []).concat([row]);
@@ -445,6 +612,15 @@
     });
   }
 
+  function zakatYearMark(what) {
+    var el = document.getElementById('zkYearOk');
+    if (!el) return;
+    el.textContent = what === 'saving' ? 'بيتحفظ…' : (what === 'saved' ? 'اتحفظت ✓' : 'مش اتحفظت');
+    el.className = 'zk-ok ' + (what === 'failed' ? 'bad' : (what === 'saved' ? 'good' : ''));
+    clearTimeout(el._t);
+    if (what === 'saved') el._t = setTimeout(function () { if (el.textContent === 'اتحفظت ✓') { el.textContent = ''; } }, 2600);
+  }
+
   function zakatSaveYear(extra) {
     var base = C.parseAmount(document.getElementById('zkBase').value) || 0;
     var rate = C.parseAmount(document.getElementById('zkRate').value) || 0;
@@ -453,15 +629,16 @@
     var carryRaw = carryEl ? String(carryEl.value).trim() : '';
     var carryOverride = carryRaw === '' ? null : (C.parseAmount(carryRaw) || 0);
     var sendCarry = (extra && extra.carry !== undefined) ? extra.carry : undefined;
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.saveZakatYear(S.user && S.user.id, year, base, rate,
       sendCarry !== undefined ? sendCarry : carryOverride).then(function () {
       S.zakat = S.zakat || { ready: true, years: [], payments: [] };
       S.zakat.years = (S.zakat.years || []).filter(function (r) { return +r.year !== +year; })
         .concat([{ year: year, base: base, rate: rate, carry_override: sendCarry !== undefined ? sendCarry : carryOverride }]);
-      U.toast('اتحفظ', 'good');
+      zakatYearMark('saved');
+      if (!(extra && extra.silent)) U.toast('اتحفظ', 'good');
       render();
-    }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+      zakatYearMark('saved');
+    }).catch(function (err) { zakatYearMark('failed'); U.toast(DB.describe(err), 'bad'); });
   }
 
   function zakatEntries() { return (S.zakat && S.zakat.entries) || []; }
@@ -476,18 +653,35 @@
     var amount = amtEl ? (C.parseAmount(amtEl.value) || 0) : 0;
     var row = zakatEntries().filter(function (r) { return String(r.id) === String(id); })[0];
     var month = row ? +row.month : 1;
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
+    zakatMark(id, 'saving');
     DB.updateZakatEntry(S.user && S.user.id, id, { payee: payee, what: what, amount: amount })
       .then(function () {
         if (row) { row.payee = payee; row.what = what; row.amount = amount; }
         zakatRefreshTotals();
+        zakatMark(id, 'saved');
       })
-      .catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+      .catch(function (err) {
+        zakatMark(id, 'failed');
+        U.toast(DB.describe(err), 'bad');
+      });
+  }
+
+  /* He typed a payment and there is no save button: the row has to say what
+     happened, in a word, right where he is looking. */
+  function zakatMark(id, what) {
+    var el = document.querySelector('.zk-ok[data-ok="' + id + '"]');
+    if (!el) return;
+    var text = what === 'saving' ? 'بيتحفظ…' : (what === 'saved' ? 'اتحفظت ✓' : 'مش اتحفظت');
+    el.textContent = text;
+    el.className = 'zk-ok ' + (what === 'failed' ? 'bad' : (what === 'saved' ? 'good' : ''));
+    clearTimeout(el._t);
+    if (what === 'saved') {
+      el._t = setTimeout(function () { if (el.textContent === text) { el.textContent = ''; el.className = 'zk-ok'; } }, 2600);
+    }
   }
 
   function zakatAddEntry(month) {
     var year = S.zakatYear || new Date().getFullYear();
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.saveZakatEntry(S.user && S.user.id, null, year, month, '', 0).then(function (row) {
       S.zakat = S.zakat || { ready: true, years: [], payments: [], entries: [] };
       S.zakat.entries = (S.zakat.entries || []).concat([row]);
@@ -498,7 +692,6 @@
   }
 
   function zakatDeleteEntry(id) {
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.deleteZakatEntry(S.user && S.user.id, id).then(function () {
       S.zakat.entries = zakatEntries().filter(function (r) { return String(r.id) !== String(id); });
       render();
@@ -590,7 +783,6 @@
     var pinned = extra && extra.pinned !== undefined ? extra.pinned
       : (C.isFixedSlot(slot) ? slotIsPinned(slot) : !!(cur && cur.pinned));
     var label = extra && extra.label !== undefined ? extra.label : v.label;
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return Promise.resolve(); }
     return DB.saveExpenseItem(S.user && S.user.id, S.expYear, S.expMonth, slot, label, v.amount, pinned)
       .then(function () {
         U.toast('اتحفظ', 'good');
@@ -604,7 +796,6 @@
   function pinFixedSlot(slot) {
     var v = expValues(slot);
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     /* a line he promoted keeps its name: the pin only touches the amount */
     var cur = expItemFor(slot);
     var label = C.isFixedSlot(slot) ? '' : (v.label || (cur && cur.label) || '');
@@ -620,7 +811,6 @@
     var v = expValues(slot);
     if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var key = 'x' + Date.now().toString(36);
     var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
     DB.saveExpenseItem(uid, y, m, key, v.label, v.amount, true)
@@ -642,7 +832,6 @@
   }
 
   function doRemoveFixedSlot(slot) {
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.saveExpenseItem(S.user && S.user.id, 1900, 1, 'hide:' + slot, '', 0, false)
       .then(function () { return loadExpenseItems(); })
       .then(function () { U.closeSheet(); U.toast('اتشال من الأساسيين', 'good'); })
@@ -655,7 +844,6 @@
     var v = expValues(slot);
     if (!v.label) { U.toast('اكتب اسم المصروف الأول', 'bad'); return; }
     if (!v.amount) { U.toast('اكتب المبلغ الأول', 'bad'); return; }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var key = 'c' + Date.now().toString(36);
     var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
     /* Empty the slot first, then write the repeating line, then re-read the table.
@@ -671,7 +859,6 @@
   function unpinExpenseSlot(slot) {
     var rows = (S.expItems.items || []).filter(function (r) { return r.slot === slot; });
     if (!rows.length) return;
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var uid = S.user && S.user.id, y = S.expYear, m = S.expMonth;
     var here = expItemFor(slot);
     var shown = expValues(slot).amount;
@@ -1092,7 +1279,7 @@
       U.openSheet('استرجاع من نسخة',
         '<div class="notice">النسخة دي اتعملت في ' + U.esc(String(data.exported_at || '').slice(0, 10)) + ' وفيها ' + total + ' سجل:<br>' +
         counts.map(function (x) { return '• ' + x.table + ': ' + x.rows; }).join('<br>') +
-        '<br><br>الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.' +
+        '<br><br>النسخة بتتضاف على اللي عندك، مش بتمسحه. اللي موجود بيتحدّث، واللي مش موجود بيتضاف.' +
         '<br><br>وهحفظ نسخة من اللي عندك دلوقتي الأول، باسم my-income-before-restore.</div>' +
         '<button class="btn primary block" data-action="backup-confirm" type="button">أيوه، رجّعها</button>' +
         '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
@@ -1127,6 +1314,7 @@
     var total = 0;
     /* one table at a time, in dependency order: a row that points at a source
        must never be written before that source exists */
+    var retry = [];
     var chain = plan.ops.reduce(function (p, op) {
       return p.then(function () {
         var rows = op.rows.map(function (r) {
@@ -1134,11 +1322,17 @@
           copy.user_id = uid;
           return copy;
         });
-        return DB.importRows(op.table, rows).then(function (n) {
-          results.push({ table: op.table, rows: n });
+        return DB.importRows(op.table, rows).then(function (res) {
+          var n = (res && typeof res.written === 'number') ? res.written : (res || 0);
+          var left = (res && res.failedRows) || [];
+          results.push({ table: op.table, rows: n, left: left,
+            phoneOnly: !!(res && res.phoneOnly),
+            error: (res && res.error) ? DB.describe(res.error) : null });
           total += n;
+          if (left.length) retry.push({ table: op.table, rows: left });
         }).catch(function (err) {
-          results.push({ table: op.table, rows: 0, error: DB.describe(err) });
+          results.push({ table: op.table, rows: 0, left: rows, error: DB.describe(err) });
+          retry.push({ table: op.table, rows: rows });
         });
       });
     }, Promise.resolve());
@@ -1158,8 +1352,32 @@
       }).then(function () {
         var check = verifyRestore(plan, results);
         var bad = results.filter(function (r) { return r.error; });
+        var onPhone = results.filter(function (r) { return r.phoneOnly; });
+        if (onPhone.length) {
+          /* the rows are on the phone and will go up by themselves: that is a
+             restore that worked, said in the terms that are true right now */
+          S.restoreRetry = [];
+          U.openSheet('رجعت على الموبايل',
+            '<div class="notice">وصل ' + total + ' سجل على الموبايل، وكل حاجة موجودة دلوقتي. ' +
+            'اللي ما قدرتش أوصّله للسيرفر دلوقتي هيروح لوحده أول ما الاتصال يرجع — مش محتاج تعمل حاجة.</div>' +
+            '<button class="btn primary block" data-action="close-sheet" type="button">تمام</button>');
+          return;
+        }
+        var planned = plan.ops.reduce(function (n, op) { return n + op.rows.length; }, 0);
+        S.restoreRetry = retry;
         if (!bad.length && check.ok) {
           U.toast('رجعت ' + total + ' سجل — واتأكدت إنهم موجودين', 'good');
+          return;
+        }
+        /* a restore that stopped partway says so in numbers, and offers to send
+           exactly the rows that did not land */
+        if (retry.length) {
+          U.openSheet('الاسترجاع ما كملش',
+            '<div class="notice warn">وصل ' + total + ' سجل من ' + planned + '، و' +
+            retry.reduce(function (n, r) { return n + r.rows.length; }, 0) + ' ما وصلوش.</div>' +
+            '<div class="small muted" style="line-height:1.7;margin:8px 0 12px">اللي وصل موجود ومش هيتكرر، واللي ما وصلش لسه في الملف. جرّب تاني وهيكمّل من غير ما يمسح حاجة عندك.</div>' +
+            '<button class="btn primary block" data-action="restore-retry" type="button">جرّب تاني للباقي</button>' +
+            '<button class="btn ghost block" data-action="close-sheet" type="button" style="margin-top:8px">سيبها كده دلوقتي</button>');
           return;
         }
         U.openSheet('الاسترجاع خلص',
@@ -1243,7 +1461,7 @@
     U.openSheet('استرجاع نسخة من Drive',
       '<div class="notice">هجيب النسخة دي وأرجّعها في التطبيق:<br><b dir="ltr" style="display:block;margin-top:6px;font-size:12.5px">' +
       U.esc(name || '') + '</b><br><br>' +
-      'الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك. وقبلها هحفظ نسخة من الوضع الحالي على Drive.' +
+      'النسخة بتتضاف على اللي عندك، مش بتمسحه. اللي موجود بيتحدّث، واللي مش موجود بيتضاف. وقبلها هحفظ نسخة من الوضع الحالي على Drive.' +
       '</div>' +
       '<button class="btn primary block" data-action="drive-restore-yes" type="button" style="margin-top:12px">أيوه، رجّعها</button>' +
       '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
@@ -1684,7 +1902,6 @@
     var p = S.importPreview;
     if (!p || !p.rows.length) { U.toast('راجع البيانات الأول', 'bad'); return; }
     if (p.errors.length) { U.toast('فيه سطور مش مفهومة', 'bad'); return; }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     if (!confirmed) {
       var months = {};
       p.months.forEach(function (m) { months[m.ym] = true; });
@@ -1756,6 +1973,8 @@
   /* report=true means he pressed the button, so the answer must be visible
      whatever the cache holds: a toast, and a line on الإعدادات that stays. */
   function loadData(quiet, report) {
+    /* a local session loads too: its rows come from the phone, and the six
+       default sources are made there when the store is empty */
     if (!S.user) return;
     if (!quiet) { if (!S.entries.length) S.status = 'loading'; }
     render();
@@ -1928,7 +2147,16 @@
     S.draft = draft;
     S.draftErrors = check.errors;
     S.saveError = '';
-    if (!check.ok) { render(); return; }
+    if (!check.ok) {
+      render();
+      /* the form can be longer than the screen: bring the first thing that needs
+         fixing into view and say it out loud, so the save never looks dead */
+      var firstBad = document.querySelector('.field.err input, .field.err select, .field.err textarea, .field.err');
+      if (firstBad && firstBad.scrollIntoView) firstBad.scrollIntoView({ block: 'center' });
+      var why = Object.keys(check.errors || {}).map(function (k) { return check.errors[k]; }).filter(Boolean)[0];
+      if (why) U.toast(why, 'bad');
+      return;
+    }
     if (!online()) { S.saveError = 'محتاج إنترنت عشان تحفظ.'; render(); return; }
 
     var row = {
@@ -2097,7 +2325,6 @@
     var sheet = C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth);
     var plan = C.sheetPlanBoxes(sheet, values, S.extraBoxes || {});
     if (!plan.ops.length) { U.toast('مفيش حاجة اتغيرت', 'good'); return; }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     var bad = Object.keys(values).filter(function (k) {
       return String(values[k]).trim() !== '' && C.parseAmount(values[k]) === null;
     });
@@ -2159,7 +2386,6 @@
       U.toast('اكتب مبلغ المصاريف بالأرقام', 'bad');
       return;
     }
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ.', 'bad'); return; }
     DB.saveExpense(+year, +month, amount, noteEl ? noteEl.value.trim() : '').then(function (saved) {
       S.expenses = S.expenses.filter(function (x) { return !(+x.year === +year && +x.month === +month); }).concat([saved]);
       saveCache();
@@ -2297,6 +2523,8 @@
       case 'keep-copy': keepCopy(); break;
 
       case 'auth-mode': S.authMode = d.mode; S.authError = ''; render(); break;
+      case 'open-auth': S.status = 'auth'; S.authError = ''; render(); break;
+      case 'skip-auth': openLocalOnly(); break;
       case 'forgot': {
         var emEl = document.getElementById('email');
         var em = (emEl && emEl.value || S.authEmail || '').trim();
@@ -2419,6 +2647,25 @@
       case 'toggle-pin': togglePin(d.source); break;
       case 'zakat-year': S.zakatYear = (S.zakatYear || new Date().getFullYear()) + (+d.dir); render(); break;
       case 'zakat-retry': loadZakat(true); break;
+      case 'zk-save': {
+        /* he wants a button he can press, even though the rows save themselves.
+           Pressing it when nothing changed says so instead of pretending. */
+        var changedRows = 0;
+        Array.prototype.forEach.call(document.querySelectorAll('.zk-row'), function (r) {
+          var amtEl = r.querySelector('.zk-amt');
+          if (!amtEl) return;
+          var rid = amtEl.getAttribute('data-id');
+          var pay = (r.querySelector('.zk-payee') || {}).value || '';
+          var what = (r.querySelector('.zk-what') || {}).value || '';
+          var amt = C.parseAmount(amtEl.value) || 0;
+          var known = zakatEntries().filter(function (x) { return String(x.id) === String(rid); })[0] || {};
+          if (String(known.payee || '') !== pay.trim() || String(known.what || '') !== what.trim() || +(known.amount || 0) !== amt) changedRows++;
+          zakatSaveEntry(rid);
+        });
+        zakatSaveYear({ silent: true });
+        U.toast(changedRows ? 'اتحفظت' : 'كله محفوظ خلاص — مفيش حاجة جديدة', 'good');
+        break;
+      }
       case 'zk-add': zakatAddEntry(+d.month); break;
       case 'notes-retry': loadNotes(true); break;
       case 'note-new': noteNew(); break;
@@ -2437,13 +2684,20 @@
       case 'backup-export': backupExport(); break;
       case 'backup-export-local': backupExportLocal(); break;
       case 'drive-connect':
+        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
         /* the page goes to Google and comes back; drive.js picks the token up
            from the address bar and takes the first copy */
-        U.toast('بفتح تسجيل Google…');
+        U.toast('بفتح حساب جوجل…');
         Drive.connect().catch(function () {
           U.toast('مقدرتش أفتح تسجيل Google', 'bad');
           render();
         });
+        /* and if Google never answers, say it here too: the screen must not look
+           exactly as it did before the tap */
+        setTimeout(function () {
+          var st = (window.Drive && Drive.status) ? Drive.status() : null;
+          if (st && st.lastError) { U.toast(st.lastError, 'bad'); try { render(); } catch (e) {} }
+        }, 13000);
         break;
       case 'drive-backup': {
         /* the one he presses: a copy right now, not the automatic one */
@@ -2491,14 +2745,29 @@
       case 'backup-share': backupShare(); break;
       case 'restore-open': {
         /* one way back in, and it asks where the copy is */
+        /* Every way back in says what it needs and what state it is in, right
+           here: a button that leads to another screen which then explains why it
+           cannot work reads as "nothing works online". */
+        var dstat = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
+        var dcount = (S.driveList && S.driveList.items) ? S.driveList.items.length : 0;
+        var driveLine = dstat.connected
+          ? (dcount ? 'مربوط — فيه ' + dcount + ' نسخة على Drive' : 'مربوط — بس مفيش نسخ محفوظة عليه لسه')
+          : 'لسه مش مربوط — لازم تربط Google Drive الأول عشان أقدر أشوف النسخ';
+        var cfgOld = window.MY_INCOME_CONFIG || {};
+        var oldLine = (window.supabase && cfgOld.SUPABASE_URL && cfgOld.SUPABASE_ANON_KEY)
+          ? 'بيجيب اللي كان على Supabase — محتاج إيميل وباسورد النسخة القديمة'
+          : 'السيرفر القديم مش متاح في النسخة دي';
         U.openSheet('رجّع من نسخة',
-          '<div class="small muted" style="line-height:1.7;margin-bottom:10px">الاسترجاع بيضيف اللي مش موجود ويحدّث اللي موجود، ومش بيمسح حاجة عندك.</div>' +
+          '<div class="small muted" style="line-height:1.7;margin-bottom:10px">النسخة بتتضاف على اللي عندك، مش بتمسحه. اللي موجود بيتحدّث، واللي مش موجود بيتضاف.</div>' +
           '<button class="btn block primary" data-action="backup-import" type="button">من ملف على الموبايل</button>' +
+          '<div class="tiny muted" style="margin:4px 2px 0;line-height:1.7">الملف اللي صدّرته من التطبيق القديم (JSON) — ده الطريق اللي فيه بياناتك القديمة.</div>' +
           '<input id="backupFile" type="file" accept="application/json,.json" hidden>' +
-          '<button class="btn block ghost" data-action="drive-restore-open" type="button" style="margin-top:8px">من نسخة على Google Drive</button>' +
+          '<button class="btn block ghost" data-action="' + (dstat.connected ? 'drive-restore-open' : 'drive-connect') + '" type="button" style="margin-top:10px">' +
+          (dstat.connected ? 'من نسخة على Google Drive' : 'اربط Google Drive وارجع من هناك') + '</button>' +
+          '<div class="tiny muted" style="margin:4px 2px 0;line-height:1.7">' + U.esc(driveLine) + '</div>' +
           '<div class="divider" style="margin:12px 0"></div>' +
           '<button class="btn block ghost" data-action="old-server-open" type="button">من السيرفر القديم</button>' +
-          '<div class="tiny muted" style="margin-top:6px;line-height:1.7">بيجيب اللي كان على Supabase بحسابك القديم — قراءة بس، ومش بيغيّر حاجة هناك.</div>');
+          '<div class="tiny muted" style="margin-top:6px;line-height:1.7">' + U.esc(oldLine) + ' — قراءة بس، ومش بيغيّر حاجة هناك.</div>');
         break;
       }
       case 'drive-restore-open': U.closeSheet(); S.view = 'drive'; render(); break;
@@ -2522,6 +2791,56 @@
       case 'hard-reload': hardReload(); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;
+      case 'restore-retry': {
+        var todo = S.restoreRetry || [];
+        if (!todo.length) { U.toast('مفيش حاجة مستنية تترجع', 'good'); break; }
+        U.closeSheet && U.closeSheet();
+        var left = [];
+        var chain2 = todo.reduce(function (p, op) {
+          return p.then(function () {
+            return DB.importRows(op.table, op.rows).then(function (res) {
+              var n = (res && typeof res.written === 'number') ? res.written : (res || 0);
+              total2 += n;
+              if (res && res.failedRows && res.failedRows.length) left.push({ table: op.table, rows: res.failedRows });
+            }).catch(function () { left.push(op); });
+          });
+        }, Promise.resolve());
+        var total2 = 0;
+        chain2.then(function () {
+          S.restoreRetry = left;
+          return loadData(true);
+        }).then(function () {
+          if (left.length) {
+            U.openSheet('لسه فيه سجلات ما وصلتش',
+              '<div class="notice warn">وصل ' + total2 + ' كمان، و' + left.reduce(function (n, r) { return n + r.rows.length; }, 0) + ' لسه ما وصلوش.</div>' +
+              '<button class="btn primary block" data-action="restore-retry" type="button">جرّب تاني للباقي</button>' +
+              '<button class="btn ghost block" data-action="close-sheet" type="button" style="margin-top:8px">سيبها كده دلوقتي</button>');
+          } else {
+            U.toast('وصل ' + total2 + ' سجل كمان — كله موجود دلوقتي', 'good');
+          }
+        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        break;
+      }
+      case 'retry-failed': {
+        var n = (window.Offline && window.Offline.retryFailed) ? window.Offline.retryFailed() : 0;
+        U.toast(n ? ('رجّعت ' + n + ' تعديل للطابور، بجرّب أرفعهم دلوقتي') : 'مفيش حاجة مستنية', n ? 'good' : 'bad');
+        renderBanners();
+        break;
+      }
+      case 'fp-retry': { S.fpError = ''; render(); fpAsk(); break; }
+      case 'toggle-fingerprint': {
+        if (fpWanted()) {
+          fpSet(false);
+          U.toast('قفل البصمة اتقفل', 'good');
+        } else if (!fpAvailable()) {
+          U.toast('الموبايل ده مفيهوش بصمة متسجلة، فمش هينفع أقفل التطبيق بيها', 'bad');
+        } else {
+          fpSet(true);
+          U.toast('قفل البصمة اتفتح — هيتطلب أول ما تفتح التطبيق', 'good');
+        }
+        render();
+        break;
+      }
       case 'install': {
         if (S.installPrompt) { S.installPrompt.prompt(); S.installPrompt = null; }
         else {
@@ -2533,6 +2852,16 @@
       }
       default: break;
     }
+  });
+
+  /* Nothing fails in silence. A write that rejects with nobody catching it — a
+     path added later, a network that dropped mid-save — still says something on
+     the screen instead of looking like a tap that did nothing. */
+  window.addEventListener('unhandledrejection', function (ev) {
+    var err = (ev && ev.reason) || null;
+    var msg = (DB && DB.describe) ? DB.describe(err) : 'حصلت مشكلة وأنا بحفظ. جرّب تاني.';
+    try { U.toast(msg, 'bad'); } catch (e) {}
+    if (S && S.view === 'entry') { S.saving = false; S.saveError = msg; try { render(); } catch (e) {} }
   });
 
   document.addEventListener('submit', function (ev) {
@@ -2588,9 +2917,7 @@
   document.addEventListener('input', function (ev) {
     var el = ev.target;
     if (!el || !el.getAttribute) return;
-    if (el.id === 'zkBase' || el.id === 'zkRate' || (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-payee') || el.classList.contains('zk-what')))) {
-      zakatRefreshTotals(); return;
-    }
+    if (el.id === 'zkBase' || el.id === 'zkRate') { zakatRefreshTotals(); return; }
     if (el.hasAttribute && el.hasAttribute('data-box')) {
       S.sheetBoxes = S.sheetBoxes || {};
       S.sheetBoxes[el.getAttribute('data-box')] = el.value;
@@ -2607,7 +2934,14 @@
     }
     if (el.id === 'noteBody' || el.id === 'noteTitle') { noteChanged(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { autosaveSlot(el.getAttribute('data-slot')); return; }
-    if (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-what'))) { autosaveZakat(el.getAttribute('data-id')); return; }
+    if (el.classList && (el.classList.contains('zk-amt') || el.classList.contains('zk-what') || el.classList.contains('zk-payee'))) {
+      /* the row saves itself a moment after he stops typing, and the totals move
+         with it — this used to only refresh the numbers and never schedule the
+         save, so a row typed and left without blurring was never sent */
+      zakatRefreshTotals();
+      autosaveZakat(el.getAttribute('data-id'));
+      return;
+    }
     if (el.getAttribute('data-input') === 'q') {
       S.q = el.value;
       S.focusId = 'q';
@@ -2640,5 +2974,15 @@
 
   function root_ready() {
     return typeof window !== 'undefined' ? window.DBReady : null;
+  }
+
+  /* The data on this phone was written by a newer build than this one. Say it
+     once, and do not touch the version: an older copy must not lower it. */
+  if (typeof window !== 'undefined') {
+    setTimeout(function () {
+      if (S && S.schemaAhead && U && U.toast) {
+        U.toast('البيانات دي مكتوبة بنسخة أحدث من التطبيق. حدّث التطبيق الأول قبل ما تعدّل.', 'bad');
+      }
+    }, 1500);
   }
 })();

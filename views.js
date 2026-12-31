@@ -47,6 +47,8 @@
       (signup ? '<span class="hint">6 حروف أو أرقام على الأقل.</span>' : '') +
       '</div>' +
       (S.authError ? '<div class="notice warn">' + esc(S.authError) + '</div>' : '') +
+      '<button class="btn ghost block" type="button" data-action="skip-auth" style="margin-top:8px">استخدم التطبيق من غير حساب</button>' +
+      '<div class="tiny muted center" style="margin-top:6px;line-height:1.7">بياناتك بتتخزن على الموبايل وتفضل زي ما هي. الحساب للمزامنة بس.</div>' +
       '<button class="btn primary block" type="submit" ' + (S.authBusy ? 'disabled' : '') + '>' +
       (S.authBusy ? 'لحظة…' : (signup ? 'إنشاء الحساب' : 'دخول')) + '</button>' +
       (signup ? '' : '<button class="btn ghost block" type="button" data-action="forgot">نسيت الباسورد؟</button>') +
@@ -395,6 +397,22 @@
         '<span class="amount small muted">' + fmt(bySource[String(s.id)]) + '</span></div>' +
         items.map(function (e) { return entryRow(S, e); }).join('');
     }).join('');
+
+    /* An entry whose source was deleted still counts in the month's total, so it
+       has to be visible too — hiding it would leave a total that does not match
+       what is on the screen. */
+    var known = {};
+    S.sources.forEach(function (s) { known[String(s.id)] = true; });
+    var orphans = list.filter(function (e) { return !known[String(e.source_id)]; });
+    if (orphans.length) {
+      var orphanTotal = orphans.reduce(function (a, e) { return a + C.num(e.amount); }, 0);
+      grouped += '<div class="divider"></div>' +
+        '<div class="row between" style="margin-bottom:6px">' +
+        '<span class="row" style="gap:7px"><span class="swatch" style="width:9px;height:9px;border-radius:3px;background:#98a2b3"></span>' +
+        '<b style="font-size:13px">مصدر غير موجود</b></span>' +
+        '<span class="amount small muted">' + fmt(orphanTotal) + '</span></div>' +
+        orphans.map(function (e) { return entryRow(S, e); }).join('');
+    }
 
     return '<section class="section">' +
       '<button class="btn sm ghost" data-action="nav" data-view="months" type="button" style="margin-bottom:10px">' +

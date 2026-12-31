@@ -255,6 +255,7 @@
     if (!st.connected) {
       return '<button class="btn block primary" data-action="drive-connect" type="button">اربط Google Drive</button>' +
         '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>' +
+        '<div class="tiny muted" style="margin-top:8px;line-height:1.8">لازم يكون فيه حساب جوجل متضاف على الجهاز نفسه. لو مفيش، ضيفه من إعدادات الأندرويد ← الحسابات ← Google. ومن غير حساب، الطريق التاني: صدّر ملف JSON من «المشاركة وتصدير البيانات» وارجعه بـ «رجّع نسختك».</div>' +
         '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>';
     }
     var when = '';
@@ -268,6 +269,7 @@
       '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
+      (st.connecting ? '<div class="notice" style="margin-top:8px">بستنى تسجيل جوجل… لو مفيش حاجة ظهرت، استنى شوية وهتلاقي رسالة بتقول إيه اللي حصل.</div>' : '') +
       '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل — مفيش زرار ليها.</div>' +
       '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
       '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
@@ -372,9 +374,9 @@
     return '<section class="section fade-up d1">' +
       '<div class="card">' +
       '<div class="section-title"><span>نقل بياناتك</span></div>' +
-      '<div class="notice" style="line-height:1.8">الحساب ده لسه فاضي على السيرفر الجديد. ' +
-      'هات النسخة اللي صدّرتها من التطبيق القديم (ملف JSON) وهتلاقي كل حاجة زي ما هي: ' +
-      'الدخل والمصادر والتفاصيل والمصاريف والزكاة والملاحظات.</div>' +
+      '<div class="notice" style="line-height:1.8">مفيش سجلات على الموبايل لحد دلوقتي. ' +
+      'لو عندك النسخة اللي صدّرتها من التطبيق القديم (ملف JSON)، ارجّعها من هنا وهتلاقي كل حاجة زي ما هي: ' +
+      'الدخل والمصادر والتفاصيل والمصاريف والزكاة والملاحظات. النسخة بتتضاف على اللي عندك، مش بتمسحه.</div>' +
       '<button class="btn primary block" data-action="restore-open" type="button" style="margin-top:10px">رجّع نسختك</button>' +
       '</div></section>';
   }
@@ -390,8 +392,8 @@
       '</div>' +
       '<div class="divider"></div>' +
       '<div class="kv"><span>آخر مزامنة</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
-      '<div class="kv"><span>السجلات</span><span>' + totalEntries + '</span></div>' +
-      '<div class="kv"><span>المصادر</span><span>' + S.sources.length + '</span></div>' +
+      '<div class="kv"><span>السجلات على الموبايل</span><span>' + totalEntries + '</span></div>' +
+      '<div class="kv"><span>المصادر على الموبايل</span><span>' + S.sources.length + '</span></div>' +
       '</div></section>' +
 
       migrateBlock(S) +
@@ -404,6 +406,9 @@
          is left — the way back in. */
       '<section class="section fade-up d1">' +
       '<div class="card">' +
+      (S.user && !S.user.local ? '' :
+        '<div class="notice" style="margin-bottom:10px">التطبيق شغال على بيانات الموبايل. لو عايز تزامن بين أجهزتك، سجّل الدخول.<br>' +
+        '<button class="btn primary block" data-action="open-auth" type="button" style="margin-top:8px">تسجيل الدخول للمزامنة</button></div>') +
       '<div class="section-title"><span>النسخ</span><span class="tiny muted">لوحده — من غير زرار</span></div>' +
       phoneCopyLine(S) +
       '<div class="kv"><span>نسخة على حسابك</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
@@ -445,6 +450,11 @@
       '<div class="notice" style="margin-top:10px;line-height:1.8">' +
       'الدخل بيتسجل بالتفاصيل، والمصاريف رقم شهري واحد بتكتبه بنفسك. المصاريف مش بتتخلط مع الدخل في أي إجمالي. العلامات التعبيرية على الشهور مش بتدخل في أي حساب.' +
       '</div>' +
+      '<div class="row between" style="margin-top:10px;gap:10px;align-items:center">' +
+      '<span><b style="font-size:13px">قفل ببصمة الإصبع</b>' +
+      '<div class="tiny muted" style="margin-top:3px">التطبيق يسأل البصمة قبل ما يفتح. لو الموبايل مفيهوش بصمة، بيفتح عادي.</div></span>' +
+      '<button class="btn sm ' + (window.MY_INCOME_FP && window.MY_INCOME_FP() ? 'primary' : 'ghost') + '" data-action="toggle-fingerprint" type="button">' +
+      (window.MY_INCOME_FP && window.MY_INCOME_FP() ? 'مقفول' : 'مفتوح') + '</button></div>' +
       '<button class="btn block ghost" data-action="install" type="button" style="margin-top:10px">تثبيت التطبيق على الشاشة</button>' +
       '<button class="btn block danger" data-action="sign-out" type="button" style="margin-top:10px">تسجيل الخروج</button>' +
       '</div></section>';

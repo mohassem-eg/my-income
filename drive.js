@@ -41,7 +41,8 @@ var Drive = (function () {
       lastError: state.lastError || null,
       lastSize: state.lastSize || null,
       needsTap: !!state.needsTap,
-      busy: busy
+      busy: busy,
+      connecting: !!state.timer
     };
   }
 
@@ -321,6 +322,39 @@ var Drive = (function () {
     setTimeout(function () { backup('connect'); }, 3000);
   }
 
+  /* A tap that goes nowhere must leave a screen behind that says why, in his
+     words, with the device's own facts under it. A toast disappears; this does
+     not, until he closes it. */
+  function explain(msg) {
+    var U = (typeof window !== 'undefined' && window.UI) ? window.UI : null;
+    state.lastError = msg;
+    store(); emit();
+    var facts = '';
+    var d = '';
+    if (!U) { return; }
+    try {
+      if (window.MIAndroid && window.MIAndroid.driveDiagnose) d = String(window.MIAndroid.driveDiagnose() || '');
+    } catch (e) { d = ''; }
+    if (d) {
+      try {
+        var j = JSON.parse(d);
+        facts = '<div class="tiny muted" style="margin-top:10px;line-height:1.9">' +
+          'Play services: ' + (j.playServicesOk ? 'موجودة' : 'مش متاحة (كود ' + j.playServicesStatus + ')') +
+          ' — نسخة ' + U.esc(j.gmsVersionName || 'مش معروفة') +
+          '<br>حسابات جوجل على الجهاز: ' + j.googleAccounts +
+          '<br>اختيار الحساب بيتفتح: ' + ((j.chooseAccountResolves || j.signInHubResolves) ? 'متاح' : 'مش متاح') +
+          '<br>الجهاز: ' + U.esc(j.device || '') + ' — أندرويد ' + j.sdk + (j.darkMode ? ' — وضع ليلي' : '') +
+          '</div>';
+      } catch (e) { }
+    }
+    try {
+      U.openSheet('Google Drive',
+        '<div style="line-height:1.85">' + U.esc(msg) + '</div>' + facts +
+        '<button class="btn block primary" data-action="drive-connect" type="button" style="margin-top:12px">جرّب تاني</button>' +
+        '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:8px">قفل</button>');
+    } catch (e) { try { U.toast(msg, 'bad'); } catch (e2) { } }
+  }
+
   function connect() {
     /* In the Android app the page is a file:// page, so a Google redirect has
        nowhere to come back to. The account sheet is opened natively instead and
@@ -331,23 +365,47 @@ var Drive = (function () {
       state.needsTap = false;
       state.lastError = null;
       busy = true; emit();
+      /* A tap must always lead somewhere. If Google never answers — no Google
+         account on the device, Play services missing, the sheet dismissed by the
+         system — this says so instead of leaving the screen exactly as it was. */
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      state.timer = setTimeout(function () {
+        if (!busy) return;
+        busy = false;
+        explain('جوجل مردّش خالص. اتأكد إن فيه حساب جوجل على الجهاز (الإعدادات ← الحسابات) وإن Play services متحدّثة، وبعدين جرّب تاني.');
+      }, 12000);
       window.__miDriveToken = function (tok, email) {
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         busy = false;
         if (!tok) {
           state.lastError = 'مقدرتش أوصّل جوجل درايف. جرّب تاني.';
           store(); emit();
           return;
         }
+        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
         adoptToken(tok, 3300);
         state.googleEmail = email || state.googleEmail || null;
         store(); emit();
       };
       window.__miDriveFail = function (why) {
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         busy = false;
-        state.lastError = 'مقدرتش أوصّل جوجل درايف (' + why + '). النسخة على الموبايل وعلى السيرفر شغالة عادي.';
-        store(); emit();
+        /* say what is actually missing, in his words, not a code */
+        var w = String(why || '');
+        var msg;
+        if (/play_services/.test(w)) {
+          msg = 'خدمات جوجل (Play services) مش موجودة أو محتاجة تحديث على التابلت. من Play ستور: دوّر على «Google Play services» وحدّثها، وبعدين جرّب تاني.';
+        } else if (/no_google_account/.test(w)) {
+          msg = 'مفيش حساب جوجل متضاف على التابلت. من إعدادات الأندرويد: الحسابات ← ضيف حساب ← Google، وبعدين جرّب تاني.';
+        } else if (/cancel|canceled|12501/i.test(w)) {
+          msg = 'قفلت اختيار الحساب قبل ما تختار. جرّب تاني واختار حسابك.';
+        } else {
+          msg = 'مقدرتش أوصّل جوجل درايف (' + w + '). النسخة على الموبايل وعلى السيرفر شغالة عادي.';
+        }
+        explain(msg);
       };
       try { window.MIAndroid.connectDrive(webId); } catch (e) {
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         busy = false;
         state.lastError = 'مقدرتش أفتح حساب جوجل. جرّب تاني.';
         store(); emit();

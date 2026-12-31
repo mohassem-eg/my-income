@@ -119,7 +119,12 @@
     auth = root.firebase.auth(app);
     auth.onAuthStateChanged(function (user) {
       var session = user ? { user: { id: user.uid, email: user.email } } : null;
-      if (user && !offlineStarted) { try { startOffline(); } catch (e) {} }
+      /* a new account, or a sign-in after using the app with none: the store is
+         re-opened under that account so its rows go up */
+      if (user) { try { if (!offlineStarted || offlineOwner !== user.uid) startOffline(); } catch (e) {} }
+      /* signed out: the store goes back to the phone's own key, so what the next
+         person signs in as never sees this account's rows */
+      else if (offlineStarted && offlineOwner && offlineOwner !== 'local') { try { startOffline(); } catch (e) {} }
       listeners.forEach(function (fn) {
         try { fn(user ? 'SIGNED_IN' : 'SIGNED_OUT', session); } catch (e) {}
       });
@@ -136,7 +141,9 @@
   function storage() {
     return {
       get: function (k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } },
-      set: function (k, v) { try { root.localStorage.setItem(k, v); } catch (e) {} }
+      /* deliberately not swallowed: a write that did not reach the phone has to
+         reach the caller, or a save reports success it does not have */
+      set: function (k, v) { root.localStorage.setItem(k, v); }
     };
   }
 
@@ -144,18 +151,38 @@
      asks for the rows before the sign-in callback has fired, and the rows on the
      phone must still be there for it. */
   var offlineStarted = false;
+  var offlineOwner = null;
   function offlineOn() {
-    if (!OFFLINE || !OFFLINE.init || !uid()) return false;
+    /* the phone's own copy is the source of truth: it works with no account too,
+       and anything written then goes up when an account is connected */
+    if (!OFFLINE || !OFFLINE.init) return false;
     if (!offlineStarted) { try { startOffline(); } catch (e) { return false; } }
     return offlineStarted;
   }
 
   function startOffline() {
-    if (!OFFLINE || !uid()) return null;
+    /* with no account the phone's own store still runs, under a local id, so
+       everything he types is kept and goes up when an account is connected */
+    if (!OFFLINE) return null;
+    var owner = uid() || 'local';
+    /* connecting an account: what was typed with no account is carried into it,
+       so nothing he entered before signing in is left behind */
+    /* Only a phone-only session hands its rows to an account. One account's
+       queue is never replayed into another account: it stays on the phone under
+       its own key until that account is signed in again. */
+    var carry = null;
+    if (offlineStarted && offlineOwner === 'local' && owner !== 'local' && OFFLINE.pending) {
+      carry = OFFLINE.pending();
+    }
+    offlineOwner = owner;
     OFFLINE.init({
-      uid: uid(),
+      uid: owner,
       storage: storage(),
-      online: function () { return root.navigator ? root.navigator.onLine !== false : true; },
+      /* with no account there is nowhere to send anything: the phone's store is
+         the only store, so a write is kept and waits instead of being refused */
+      online: function () { return !!uid() && (root.navigator ? root.navigator.onLine !== false : true); },
+      /* no account: the queue waits for one instead of trying and failing */
+      canSync: function () { return !!uid(); },
       hooks: {
         set: function (table, id, data) {
           return mine(table).doc(String(id)).set(clean(data), { merge: true });
@@ -166,7 +193,7 @@
         serverGet: function (table, id) {
           return mine(table).doc(String(id)).get().then(function (doc) {
             return doc && doc.exists ? withId(table, doc.id, doc.data()) : null;
-          }).catch(function () { return null; });
+          });
         },
         /* the version that lost is kept, never thrown away */
         saveRevision: function (table, id, row) {
@@ -179,6 +206,18 @@
     });
     /* anything left over from the last time the app was open goes up now */
     offlineStarted = true;
+    /* opening an account's store: anything that was set aside while there was no
+       account goes back in the queue, because now there is somewhere to send it */
+    if (offlineStarted && owner !== 'local' && OFFLINE.retryFailed) {
+      try { OFFLINE.retryFailed(); } catch (e) {}
+    }
+    if (carry && carry.length) {
+      /* written again under the account's own store: the queue takes them, and
+         the first flush sends them up */
+      carry.forEach(function (op) {
+        try { OFFLINE.write(op.table, op.id, op.kind, op.data, op.base); } catch (e) {}
+      });
+    }
     setTimeout(function () { if (OFFLINE.status && OFFLINE.status().pending) OFFLINE.flush(); }, 0);
     return OFFLINE;
   }
@@ -243,8 +282,8 @@
   }
 
   function signOut() {
-    if (!auth) return Promise.resolve();
-    return auth.signOut().catch(function () {});
+    if (!auth) return Promise.resolve(true);
+    return auth.signOut().then(function () { return true; });
   }
 
   function resetPassword(email) {
@@ -276,7 +315,19 @@
 
   function load() {
     var started = Date.now();
-    if (isOffline() && offlineOn()) {
+    /* the flag alone is not enough to skip the server: a WebView can report no
+       connection while every request works. Only a request that actually failed
+       sends the read to the phone's copy. */
+    var confirmedOffline = !!(OFFLINE && OFFLINE.status && OFFLINE.status().netOk === false);
+    /* with no account there is no server to ask: the phone's own rows are the
+       answer, and an empty phone store is an empty answer, not an error */
+    if (!uid()) {
+      var mine0 = offlineOn() ? cached() : null;
+      if (mine0) return Promise.resolve(mine0);
+      return Promise.resolve({ sources: [], details: [], entries: [], marks: [], expenses: [],
+        loadedAt: new Date().toISOString(), ms: Date.now() - started, fromCache: true });
+    }
+    if ((confirmedOffline || (isOffline() && !(OFFLINE && OFFLINE.status))) && offlineOn()) {
       var local = cached();
       if (local) return Promise.resolve(local);
     }
@@ -324,9 +375,17 @@
   }
 
   function loadZakat() {
+    if (!uid()) {
+      if (!offlineOn()) return Promise.resolve({ ready: true, years: [], payments: [], entries: [], entriesReady: true, fromCache: true });
+      return Promise.resolve({ ready: true,
+        years: OFFLINE.applyQueue('zakat_years', OFFLINE.rows('zakat_years')),
+        payments: OFFLINE.applyQueue('zakat_payments', OFFLINE.rows('zakat_payments')),
+        entries: OFFLINE.applyQueue('zakat_entries', OFFLINE.rows('zakat_entries')),
+        entriesReady: true, fromCache: true });
+    }
     if (isOffline() && offlineOn()) {
       var years = OFFLINE.applyQueue('zakat_years', OFFLINE.rows('zakat_years'));
-      if (years.length || (OFFLINE.status && OFFLINE.status().at)) {
+      if ((OFFLINE.has && OFFLINE.has('zakat_years')) || years.length || (OFFLINE.status && OFFLINE.status().at)) {
         return Promise.resolve({ ready: true, years: years,
           payments: OFFLINE.applyQueue('zakat_payments', OFFLINE.rows('zakat_payments')),
           entries: OFFLINE.applyQueue('zakat_entries', OFFLINE.rows('zakat_entries')), entriesReady: true, fromCache: true });
@@ -341,6 +400,11 @@
         payments: docsToRows('zakat_payments', r[1]),
         entries: docsToRows('zakat_entries', r[2]), entriesReady: true };
       if (OFFLINE && OFFLINE.putCache && !isOffline()) {
+        /* what is still waiting is laid on top first, exactly as load() does, so
+           an answer that arrived mid-flush cannot hide a change he just made */
+        out.years = OFFLINE.applyQueue('zakat_years', out.years);
+        out.payments = OFFLINE.applyQueue('zakat_payments', out.payments);
+        out.entries = OFFLINE.applyQueue('zakat_entries', out.entries);
         OFFLINE.putCache('zakat_years', out.years);
         OFFLINE.putCache('zakat_payments', out.payments);
         OFFLINE.putCache('zakat_entries', out.entries);
@@ -348,36 +412,67 @@
       return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, years: [], payments: [], entries: [], entriesReady: false };
+      if (String((err && err.code) || '') === 'permission-denied') throw err;
+      if (OFFLINE && OFFLINE.rows && ((OFFLINE.has && OFFLINE.has('zakat_years')) || OFFLINE.rows('zakat_years').length)) {
+        return { ready: true, fromCache: true, staleReason: describe(err),
+          years: OFFLINE.applyQueue('zakat_years', OFFLINE.rows('zakat_years')),
+          payments: OFFLINE.applyQueue('zakat_payments', OFFLINE.rows('zakat_payments')),
+          entries: OFFLINE.applyQueue('zakat_entries', OFFLINE.rows('zakat_entries')), entriesReady: true };
+      }
       throw err;
     });
   }
 
   function loadExpenseItems() {
+    if (!uid()) {
+      return Promise.resolve({ ready: true, fromCache: true,
+        items: offlineOn() ? OFFLINE.applyQueue('expense_items', OFFLINE.rows('expense_items')) : [] });
+    }
     if (isOffline() && offlineOn()) {
       var items = OFFLINE.applyQueue('expense_items', OFFLINE.rows('expense_items'));
-      if (items.length) return Promise.resolve({ ready: true, items: items, fromCache: true });
+      if (items.length || (OFFLINE.has && OFFLINE.has('expense_items'))) return Promise.resolve({ ready: true, items: items, fromCache: true });
     }
     return mine('expense_items').get().then(function (snap) {
       var out = { ready: true, items: docsToRows('expense_items', snap) };
-      if (OFFLINE && OFFLINE.putCache && !isOffline()) OFFLINE.putCache('expense_items', out.items);
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) {
+        out.items = OFFLINE.applyQueue('expense_items', out.items);
+        OFFLINE.putCache('expense_items', out.items);
+      }
       return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, items: [] };
+      if (String((err && err.code) || '') === 'permission-denied') throw err;
+      var cachedItems = (OFFLINE && OFFLINE.rows) ? OFFLINE.applyQueue('expense_items', OFFLINE.rows('expense_items')) : [];
+      if (OFFLINE && ((OFFLINE.has && OFFLINE.has('expense_items')) || cachedItems.length)) {
+        return { ready: true, items: cachedItems, fromCache: true, staleReason: describe(err) };
+      }
       throw err;
     });
   }
 
   function loadNotes() {
+    if (!uid()) {
+      return Promise.resolve({ ready: true, fromCache: true,
+        notes: offlineOn() ? OFFLINE.applyQueue('notes', OFFLINE.rows('notes')) : [] });
+    }
     if (isOffline() && offlineOn()) {
       var notes = OFFLINE.applyQueue('notes', OFFLINE.rows('notes'));
-      if (notes.length) return Promise.resolve({ ready: true, notes: notes, fromCache: true });
+      if (notes.length || (OFFLINE.has && OFFLINE.has('notes'))) return Promise.resolve({ ready: true, notes: notes, fromCache: true });
     }
     return mine('notes').get().then(function (snap) {
       var out = { ready: true, notes: docsToRows('notes', snap, 'updated_at', 'desc') };
-      if (OFFLINE && OFFLINE.putCache && !isOffline()) OFFLINE.putCache('notes', out.notes);
+      if (OFFLINE && OFFLINE.putCache && !isOffline()) {
+        out.notes = OFFLINE.applyQueue('notes', out.notes);
+        OFFLINE.putCache('notes', out.notes);
+      }
       return out;
     }).catch(function (err) {
       if (isMissing(err)) return { ready: false, notes: [] };
+      if (String((err && err.code) || '') === 'permission-denied') throw err;
+      var cachedNotes = (OFFLINE && OFFLINE.rows) ? OFFLINE.applyQueue('notes', OFFLINE.rows('notes')) : [];
+      if (OFFLINE && ((OFFLINE.has && OFFLINE.has('notes')) || cachedNotes.length)) {
+        return { ready: true, notes: cachedNotes, fromCache: true, staleReason: describe(err) };
+      }
       throw err;
     });
   }
@@ -404,15 +499,28 @@
     return out;
   }
 
+  /* Expense-item labels are deliberately allowed to be empty: an empty label is
+     what he typed, not a missing value, and the Supabase path keeps it as ''. */
+  function cleanKeepEmpty(row) {
+    var out = {};
+    Object.keys(row || {}).forEach(function (k) {
+      if (k === 'id') return;
+      var v = row[k];
+      out[k] = (typeof v === 'string') ? v.trim() : v;
+    });
+    return out;
+  }
+
   function writeRow(table, row, opts) {
     var id = keyOf(table, row);
     var data = clean(row);
-    data.user_id = uid();
+    data.user_id = uid() || 'local';
     if (offlineOn()) {
       /* stamped here, so the newer change can be told apart from the older one
          on any device */
       if (!data.updated_at) data.updated_at = new Date().toISOString();
-      OFFLINE.write(table, id, 'set', data);
+      try { OFFLINE.write(table, id, 'set', data); }
+      catch (e) { return Promise.reject(new Error('not_durable')); }
       return Promise.resolve(withId(table, id, data));
     }
     var merge = !(opts && opts.replace);
@@ -431,7 +539,8 @@
       row.updated_at = new Date().toISOString();
       /* the change has to go through the queue like any other write, or it is
          only in the answer and never on the phone or the server */
-      OFFLINE.write('income_entries', String(id), 'set', row);
+      try { OFFLINE.write('income_entries', String(id), 'set', row); }
+      catch (e) { return Promise.reject(new Error('not_durable')); }
       return Promise.resolve(withId('income_entries', String(id), row));
     }
     return mine('income_entries').doc(String(id)).set(clean(patch), { merge: true })
@@ -472,7 +581,21 @@
 
   function updateExpenseItem(userId, year, month, slot, patch) {
     var id = keyOf('expense_items', { year: year, month: month, slot: slot });
-    return mine('expense_items').doc(id).set(clean(patch), { merge: true }).then(function () { return true; });
+    /* through the phone's queue like every other edit, so an edit made with no
+       connection is kept and sent later instead of failing */
+    /* year, month and slot are the row's identity, not just its address: a patch
+       written without them comes back as a row nobody can place in a month */
+    if (offlineOn()) {
+      var row = cleanKeepEmpty(patch);
+      row.year = year; row.month = month; row.slot = slot;
+      row.updated_at = new Date().toISOString();
+      try { OFFLINE.write('expense_items', String(id), 'set', row); }
+      catch (e) { return Promise.reject(new Error('not_durable')); }
+      return Promise.resolve(true);
+    }
+    var full = cleanKeepEmpty(patch);
+    full.year = year; full.month = month; full.slot = slot;
+    return mine('expense_items').doc(id).set(full, { merge: true }).then(function () { return true; });
   }
 
   function saveExpense(year, month, amount, note) {
@@ -503,6 +626,13 @@
   }
 
   function updateZakatEntry(userId, id, patch) {
+    if (offlineOn()) {
+      var row = clean(patch);
+      row.updated_at = new Date().toISOString();
+      try { OFFLINE.write('zakat_entries', String(id), 'set', row); }
+      catch (e) { return Promise.reject(new Error('not_durable')); }
+      return Promise.resolve(true);
+    }
     return mine('zakat_entries').doc(String(id)).set(clean(patch), { merge: true }).then(function () { return true; });
   }
 
@@ -521,13 +651,161 @@
 
   /* Backup restore: every row is written to its own document id, so restoring
      twice does not duplicate anything — the same promise the Supabase layer made. */
+  /* A restore adds to what is there and never deletes: merge, not replace.
+     If a batch fails, the rows that did land stay counted and the ones that did
+     not are handed back, so a half restore is visible and can be sent again. */
+  /* A request that never answers is a request that failed. Without this a restore
+     can sit forever on a dead connection instead of keeping his rows on the
+     phone, which is the one thing it must never do. */
+  function withTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error(label || 'timeout'));
+      }, ms);
+      Promise.resolve(promise).then(function (v) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(v);
+      }, function (e) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(e);
+      });
+    });
+  }
+
+  function stampOf(row) {
+    var v = (row && (row.updated_at || row.created_at)) || null;
+    if (!v) return null;
+    var t = (v && typeof v.toMillis === 'function') ? v.toMillis() : Date.parse(String(v));
+    return isNaN(t) ? null : t;
+  }
+
+  /* A restore adds and updates, but it never puts an older copy over a newer one:
+     a row from last week's backup cannot undo what he typed this morning. */
+  function newerOnly(table, rows) {
+    /* the newest copy may be the one still waiting on the phone, not the one the
+       server has yet — both are checked before an older row is allowed in */
+    var local = {};
+    try {
+      if (OFFLINE && OFFLINE.rows) {
+        OFFLINE.applyQueue(table, OFFLINE.rows(table)).forEach(function (r) { local[String(r.id)] = r; });
+      }
+    } catch (e) { local = {}; }
+    return withTimeout(mine(table).get(), 7000, 'compare_timeout').then(function (snap) {
+      var have = {};
+      snap.forEach(function (doc) { have[doc.id] = doc.data() || {}; });
+      Object.keys(local).forEach(function (id) {
+        have[id] = Object.assign({}, have[id] || {}, local[id]);
+      });
+      var keep = [];
+      var skipped = 0;
+      rows.forEach(function (row) {
+        var id = keyOf(table, row);
+        var old = have[id];
+        if (old) {
+          var a = stampOf(row), b = stampOf(old);
+          /* no time on the incoming row: it cannot be shown to be newer, so the
+             copy already here stays */
+          if (a === null && b !== null) { skipped++; return; }
+          if (a && b && a < b) { skipped++; return; }
+        }
+        keep.push(row);
+      });
+      return { keep: keep, skipped: skipped };
+    }).catch(function (err) {
+      /* the server could not be asked and the phone has nothing to compare with:
+         the rows still come in, but they stay on the phone and he is told so */
+      if (!Object.keys(local).length) return { keep: rows.slice(), skipped: 0, unverified: true };
+      var keep2 = [];
+      var skipped2 = 0;
+      rows.forEach(function (row) {
+        var id = keyOf(table, row);
+        var old = local[id];
+        if (old) {
+          var a = stampOf(row), b = stampOf(old);
+          if (a && b && a < b) { skipped2++; return; }
+        }
+        keep2.push(row);
+      });
+      return { keep: keep2, skipped: skipped2 };
+    });
+  }
+
+  /* The same rule a typed entry has to pass: a positive amount, within range.
+     A negative or nonsense amount must not enter through a backup and then sit
+     invisible under a total that only adds positives. */
+  function amountOk(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return false;
+    var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[,\s]/g, ''));
+    return isFinite(n) && n > 0 && n <= 99999999;
+  }
+  function rowIsValid(table, row) {
+    if (!row) return false;
+    if (table === 'income_entries' || table === 'zakat_entries' || table === 'zakat_payments') {
+      return amountOk(row.amount);
+    }
+    if (table === 'month_expenses' || table === 'expense_items') {
+      /* an expense figure is either a real positive number or absent */
+      return row.amount === null || row.amount === undefined || amountOk(row.amount);
+    }
+    return true;
+  }
+
   function importRows(table, rows) {
-    if (!rows || !rows.length) return Promise.resolve(0);
+    if (!rows || !rows.length) return Promise.resolve({ written: 0, failed: 0, total: 0, failedRows: [] });
     if (TABLES.indexOf(table) === -1) return Promise.reject(new Error('unknown table ' + table));
+    var valid = [];
+    var invalid = 0;
+    rows.forEach(function (row) { if (rowIsValid(table, row)) valid.push(row); else invalid++; });
+    /* navigator.onLine is not a decision-maker here: the attempt is. A restore
+       that believes it is offline and refuses his whole history is worse than a
+       restore that tries and then keeps the rows on the phone. */
+    return newerOnly(table, valid).then(function (pick) {
+      if (pick.unverified) return queueImport(table, pick.keep, rows.length, pick.skipped, invalid, null);
+      return writeImport(table, pick.keep, rows.length, pick.skipped, invalid).then(function (res) {
+        if ((res.error || res.failed) && res.failedRows && res.failedRows.length) {
+          return queueImport(table, res.failedRows, rows.length, pick.skipped, invalid, res);
+        }
+        return res;
+      });
+    });
+  }
+
+  /* The rows land on the phone and go up when they can: nothing of his is
+     refused because a request could not be made right now. */
+  function queueImport(table, rows, plannedTotal, skipped, invalid, before) {
+    if (!OFFLINE || !OFFLINE.write) throw new Error('restore_unverified');
+    var queued = 0;
+    rows.forEach(function (row) {
+      try {
+        var data = clean(row);
+        data.user_id = uid() || 'local';
+        if (!data.updated_at) data.updated_at = new Date().toISOString();
+        OFFLINE.write(table, keyOf(table, row), 'set', data);
+        queued++;
+      } catch (e) { /* this one could not be stored: it stays in the failed count */ }
+    });
+    return {
+      written: queued, queued: queued, phoneOnly: true,
+      failed: rows.length - queued, failedRows: [], total: plannedTotal,
+      skipped: skipped || 0, invalid: invalid || 0,
+      serverNote: before && before.error ? describe(before.error) : null
+    };
+  }
+
+  function writeImport(table, rows, plannedTotal, skipped, invalid) {
     var list = rows.slice();
+    var total = plannedTotal;
     var written = 0;
+    var failedRows = [];
     function chunk() {
-      if (!list.length) return Promise.resolve(written);
+      if (!list.length) return Promise.resolve({ written: written, failed: failedRows.length, total: total, failedRows: failedRows.slice(), skipped: skipped || 0, invalid: invalid || 0 });
       var batch = db.batch();
       var part = list.splice(0, 400);
       var owner = uid();
@@ -536,24 +814,37 @@
         var data = clean(row);
         data.user_id = owner;
         batch.set(mine(table).doc(id), data, { merge: true });
-        written++;
       });
-      return batch.commit().then(chunk);
+      return withTimeout(batch.commit(), 9000, 'write_timeout').then(function () {
+        written += part.length;
+        return chunk();
+      }).catch(function (err) {
+        failedRows = failedRows.concat(part, list);
+        list = [];
+        return { written: written, failed: failedRows.length, total: total, failedRows: failedRows.slice(), skipped: skipped || 0, invalid: invalid || 0, error: err };
+      });
     }
     return chunk();
   }
 
   /* ---------------- error text ---------------- */
 
+  /* Only a genuinely absent collection counts as "this feature was never set up".
+     A permission failure is an authorization problem and must be shown, not
+     swallowed as if the table did not exist. */
   function isMissing(err) {
     var code = String((err && err.code) || '');
-    return code.indexOf('not-found') !== -1 || code === 'permission-denied';
+    return code.indexOf('not-found') !== -1;
   }
 
   function describe(err) {
     var msg = String((err && (err.message || err.code)) || err || '');
     var code = String((err && err.code) || '');
     if (!navigator.onLine) return 'مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرّب تاني.';
+    if (code === 'permission-denied') return 'مش مسموح بالوصول للبيانات دي بحسابك الحالي. سجّل الخروج وادخل تاني، ولو فضلت المشكلة قوللي.';
+    if (/not_durable/.test(msg)) return 'مقدرتش أحفظ على الموبايل — يمكن المساحة مليانة. الحاجة اللي كتبتها لسه على الشاشة، جرّب تحفظ تاني بعد ما تفضى شوية مساحة.';
+    if (/import_needs_connection/.test(msg)) return 'الاسترجاع محتاج نت. مش هينفع أرجّع نسخة من غير اتصال وأنا مش مضمون إنها تتسجل بأمان.';
+    if (/restore_unverified/.test(msg)) return 'مقدرتش أتأكد إن النسخة دي مش هتمسح حاجة أحدث عندك. وصّل النت وجرّب تاني.';
     if (code === 'auth/invalid-login-credentials' || code === 'auth/wrong-password' ||
       code === 'auth/user-not-found' || /invalid-credential/i.test(msg)) {
       return 'الإيميل أو الباسورد مش صح.';

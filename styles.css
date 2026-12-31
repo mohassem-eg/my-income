@@ -315,6 +315,20 @@ select{background-image:none}
 }
 .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 .sheet-body{display:flex;flex-direction:column;gap:12px}
+
+/* the one-word answer to "did my payment save?" */
+.zk-ok{font-size:11px;font-weight:700;color:var(--muted);min-width:0;white-space:nowrap;align-self:center}
+.zk-ok.good{color:#3fbf7f}
+.zk-ok.bad{color:#e5484d}
+
+/* A save is always reachable without scrolling: on a long form or a long sheet
+   the save button stays at the bottom of the screen instead of below the fold. */
+form.form > .btn[type="submit"],
+.sheet-body > .btn[type="submit"],
+.sheet-body > button[data-action="confirm-del-entry"]{
+  position:sticky;bottom:calc(6px + env(safe-area-inset-bottom));z-index:5;
+  box-shadow:0 8px 22px rgba(0,0,0,.45);
+}
 @keyframes slideUp{from{transform:translateY(28px);opacity:.6}to{transform:translateY(0);opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 
@@ -565,9 +579,10 @@ input.ml-amt{
 .ml-pin-edit{background:transparent;border-style:dashed;color:#D8DEE6}
 .ml-pin:active,.ml-pin-edit:active{transform:scale(.97)}
 .ht-sub{margin-top:10px;font-size:13px;font-weight:800;color:#B8F2CE}
-.zk-row{display:flex;align-items:center;gap:8px;margin-top:10px}
+.zk-row{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.zk-line{display:flex;align-items:center;gap:8px}
 .zk-m{flex:0 0 62px;font-size:12.5px;font-weight:800;color:var(--ink-2)}
-.zk-payee{flex:1;min-width:0;background:rgba(255,255,255,0.07);border:1px solid var(--line);border-radius:12px;
+.zk-payee{flex:1 1 100%;width:100%;min-width:0;background:rgba(255,255,255,0.07);border:1px solid var(--line);border-radius:12px;
   padding:9px 10px;font:inherit;font-size:13px;color:var(--ink);font-weight:700}
 .zk-amt{flex:0 0 96px;text-align:center;background:rgba(255,255,255,0.07);border:1px solid var(--line);border-radius:12px;
   padding:9px 8px;font:inherit;font-size:15px;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
@@ -803,7 +818,7 @@ input.ml-amt{
   border-radius:999px;padding:3px 9px;margin-inline-start:6px}
 .st-chip.muted{color:var(--muted)}
 .src-card.open{display:block;margin:0}
-.zk-what{flex:0 0 96px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--line);
+.zk-what{flex:1 1 100%;width:100%;text-align:start;background:rgba(255,255,255,.05);border:1px solid var(--line);
   border-radius:12px;padding:10px 8px;color:var(--ink);font:inherit;font-size:12.5px}
 .zk-what::placeholder{color:#6C7480;font-weight:600}
 .zk-row .zk-payee{flex:1 1 auto}

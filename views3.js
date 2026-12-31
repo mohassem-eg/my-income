@@ -664,24 +664,31 @@
         return '<option value="' + y + '"' + (y === S.sheetYear ? ' selected' : '') + '>' + y + '</option>';
       }).join('') + '</select></div>' +
       carryNote + '<div class="ml-card">' + blocks + '</div>' +
-      '<div class="ml-subtotal">' +
-      '<div class="ml-sub-lbl">إجمالي الدخل المعروف</div>' +
-      '<div class="ml-sub-amt" id="sheetSubtotal"><span>' + fmt(plan.total) + '</span><small>ج.م</small></div>' +
-      '<div class="ml-sub-note">بيجمع المبالغ اللي كتبتها في الكشف ده بس. أي سجل تاني في الشهر مش داخل هنا.</div>' +
-      '</div>' +
       (sheet.extras.length ?
-        '<div class="notice" style="margin-bottom:12px">فيه ' + sheet.extras.length + ' سجل تاني في ' +
-        C.monthName(S.sheetMonth) + ' مش في الكشف (عمليات باسم مستشفى، أو مصدر مش من الستة) — مش هيتغيروا.</div>' : '') +
+        '<div class="ml-card" style="margin-top:10px">' +
+        '<div class="row between" style="align-items:center">' +
+        '<span class="small muted">سجلات تانية في ' + C.monthName(S.sheetMonth) + ' (' + sheet.extras.length + ') — مش على السطور، ومش هتتغير من هنا</span>' +
+        '<b class="amount" data-extras-total>' + fmt(sheet.extrasTotal || 0) + '</b></div></div>' : '') +
+      '<div class="ml-subtotal">' +
+      '<div class="ml-sub-lbl">إجمالي الشهر</div>' +
+      '<div class="ml-sub-amt" id="sheetSubtotal"><span>' + fmt(round2Sum(plan.total, sheet.extrasTotal || 0)) + '</span><small>ج.م</small></div>' +
+      '<div class="ml-sub-note">بيجمع اللي كتبته في الكشف ده مع السجلات التانية اللي فوق — عشان الرقم يطابق اللي على الشاشة.</div>' +
+      '</div>' +
       '<button class="btn primary block" data-action="save-sheet" type="button">حفظ الشهر</button>' +
       '<button class="btn ghost block" data-action="nav" data-view="dash" type="button" style="margin-top:8px">رجوع</button>' +
       '</section>';
+  }
+
+  /* two numbers added the way money is added, without binary noise */
+  function round2Sum(a, b) {
+    return Math.round(((a || 0) + (b || 0)) * 100) / 100;
   }
 
   function refreshSheetTotals(S) {
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, S.sheetYear, S.sheetMonth), V.pinTemplates(S, S.sheetYear, S.sheetMonth));
     var plan = C.sheetPlanBoxes(sheet, S.sheetBoxes || {}, S.extraBoxes || {});
     var el = document.getElementById('sheetSubtotal');
-    if (el) el.innerHTML = '<span>' + fmt(plan.total) + '</span><small>ج.م</small>';
+    if (el) el.innerHTML = '<span>' + fmt(round2Sum(plan.total, sheet.extrasTotal || 0)) + '</span><small>ج.م</small>';
     var perLine = {};
     (sheet.blocks || []).forEach(function (b) {
       b.lines.forEach(function (l) {
@@ -923,7 +930,8 @@
 
       (z.entriesReady === false ? '<div class="notice" style="margin-top:12px">الدفعات بالتفصيل (أكتر من دفعة في الشهر) محتاجة كود صغير في قاعدة البيانات: شغّل <b>zakat-entries.sql</b> مرة واحدة، وبعدها هتظهر هنا.</div>' : '') +
       '<div class="card" style="margin-top:12px">' +
-      '<div class="section-title"><span>تفصيل زكاة ' + year + '</span></div>' +
+      '<div class="section-title"><span>تفصيل زكاة ' + year + '</span><span class="zk-ok" id="zkYearOk"></span></div>' +
+      '<button class="btn primary block" data-action="zk-save" type="button" style="margin-bottom:10px">حفظ الزكاة</button>' +
       '<div class="kv"><span>زكاة السنة دي</span><span>' + money(sum.due) + '</span></div>' +
       '<div class="kv"><span>الباقي من زكاة السنة اللي فاتت</span>' +
       '<span class="zk-carry-wrap"><input class="zk-carry" id="zkCarry" type="text" inputmode="decimal" dir="ltr" ' +
@@ -939,12 +947,17 @@
           '<div class="zk-mhead"><span class="zk-m">' + C.monthName(m.month) + '</span>' +
           '<span class="zk-msub" data-sub="' + m.month + '">' + (m.subtotal ? money(m.subtotal) : '—') + '</span></div>' +
           (m.lines || []).map(function (l) {
+            /* the name and the «عبارة عن» each get a full line of their own: a
+               box as wide as a number is a box that hides what he typed */
             return '<div class="zk-row">' +
               '<input class="zk-payee" data-id="' + esc(l.id) + '" type="text" placeholder="لمين دفعت" value="' + esc(l.payee) + '">' +
               '<input class="zk-what" data-id="' + esc(l.id) + '" type="text" placeholder="عبارة عن إيه" value="' + esc(l.what || '') + '">' +
-              '<input class="zk-amt" data-id="' + esc(l.id) + '" type="text" inputmode="decimal" dir="ltr" placeholder="" value="' +
+              '<div class="zk-line">' +
+              '<input class="zk-amt" data-id="' + esc(l.id) + '" type="text" inputmode="decimal" dir="ltr" placeholder="المبلغ" value="' +
               (l.amount ? String(l.amount) : '') + '">' +
               '<button class="zk-del" data-action="zk-del" data-id="' + esc(l.id) + '" type="button" aria-label="امسح الدفعة">✕</button>' +
+              '<span class="zk-ok" data-ok="' + esc(l.id) + '"></span>' +
+              '</div>' +
               '</div>';
           }).join('') +
           '<button class="btn ghost small block zk-addbtn" data-action="zk-add" data-month="' + m.month + '" type="button">+ ضيف دفعة</button>' +

@@ -32,11 +32,20 @@
 
   function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
 
+  /* null means "there is no session"; a rejection means "the session could not be
+     checked". Turning a network blip into null would sign a signed-in person out
+     on screen, so the two are kept apart. */
   function getUser() {
     if (!client) return Promise.resolve(null);
-    return client.auth.getUser().then(function (r) {
-      return (r && r.data && r.data.user) || null;
-    }).catch(function () { return null; });
+    return client.auth.getSession().then(function (s) {
+      var session = (s && s.data && s.data.session) || null;
+      if (!session) return null;
+      return client.auth.getUser().then(function (r) {
+        if (r && r.data && r.data.user) return r.data.user;
+        if (r && r.error) throw r.error;
+        return null;
+      });
+    });
   }
 
   function signIn(email, password) {
@@ -58,8 +67,11 @@
   }
 
   function signOut() {
-    if (!client) return Promise.resolve();
-    return client.auth.signOut().catch(function () {});
+    if (!client) return Promise.resolve(true);
+    return client.auth.signOut().then(function (r) {
+      if (r && r.error) throw r.error;
+      return true;
+    });
   }
 
   function resetPassword(email, redirectTo) {
@@ -236,11 +248,14 @@
   };
 
   function importRows(table, rows) {
-    if (!rows || !rows.length) return Promise.resolve(0);
+    if (!rows || !rows.length) return Promise.resolve({ written: 0, failed: 0, total: 0, failedRows: [] });
     var onConflict = CONFLICT[table];
     if (!onConflict) return Promise.reject(new Error('unknown table ' + table));
     return client.from(table).upsert(rows, { onConflict: onConflict })
-      .then(function (r) { if (r.error) throw r.error; return rows.length; });
+      .then(function (r) {
+        if (r.error) return { written: 0, failed: rows.length, total: rows.length, failedRows: rows.slice(), error: r.error };
+        return { written: rows.length, failed: 0, total: rows.length, failedRows: [] };
+      });
   }
 
   function saveZakatYear(userId, year, base, rate, carryOverride) {
@@ -269,12 +284,31 @@
       .select().single());
   }
 
+  /* Every entry, a page at a time. A single capped query would silently drop the
+     oldest rows and every total built on them, so the read keeps going until a
+     short page says there is nothing left. The order carries id as a tie-break so
+     two rows on the same date cannot swap places between pages. */
+  var ENTRY_PAGE = 1000;
+  function loadAllEntries(from, out) {
+    var start = from || 0;
+    var acc = out || [];
+    return unwrap(client.from('income_entries').select('*')
+      .order('entry_date', { ascending: false })
+      .order('id', { ascending: false })
+      .range(start, start + ENTRY_PAGE - 1)).then(function (rows) {
+      var page = rows || [];
+      var all = acc.concat(page);
+      if (page.length < ENTRY_PAGE) return all;
+      return loadAllEntries(start + ENTRY_PAGE, all);
+    });
+  }
+
   function load() {
     var started = Date.now();
     return Promise.all([
       unwrap(client.from('income_sources').select('*').order('sort_order', { ascending: true })),
       unwrap(client.from('source_details').select('*').order('sort_order', { ascending: true })),
-      unwrap(client.from('income_entries').select('*').order('entry_date', { ascending: false }).limit(20000)),
+      loadAllEntries(0, []),
       unwrap(client.from('month_marks').select('*')),
       loadExpenses()
     ]).then(function (r) {

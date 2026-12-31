@@ -48,7 +48,11 @@ $BT/d8 --lib $JAR --min-api 24 --output $OUT/dex $(cat $OUT/classes.txt) /worksp
 # 4. package and sign
 cd $OUT/dex && zip -q $OUT/base.apk classes.dex
 cd $OUT && $BT/zipalign -f 4 base.apk aligned.apk
+# The signing password is read from a local file that is never committed, so a
+# source zip handed to anyone carries no secret.
+PASSFILE=/workspace/my-income-bundle/keystore-pass.txt
+KPASS=$(cat "$PASSFILE")
 $BT/apksigner sign --ks /workspace/my-income-bundle/my-income-upload.keystore --ks-key-alias my-income \
-  --ks-pass pass:'<REDACTED>' --key-pass pass:'<REDACTED>' --out /downloads/my-income-2.13.0-com.myidea.income.apk aligned.apk
-$BT/apksigner verify --print-certs /downloads/my-income-2.13.0-com.myidea.income.apk | head -4
-ls -l /downloads/my-income-2.13.0-com.myidea.income.apk
+  --ks-pass pass:"$KPASS" --key-pass pass:"$KPASS" --out /downloads/my-income-2.15.0-com.myidea.income.apk aligned.apk
+$BT/apksigner verify --print-certs /downloads/my-income-2.15.0-com.myidea.income.apk | head -4
+ls -l /downloads/my-income-2.15.0-com.myidea.income.apk
