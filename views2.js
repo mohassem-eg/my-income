@@ -253,7 +253,9 @@
   function driveBlock() {
     var st = (window.Drive && Drive.status) ? Drive.status() : { connected: false };
     if (!st.connected) {
-      return '<button class="btn block primary" data-action="drive-connect" type="button">اربط Google Drive</button>' +
+      return '<button class="btn block primary" data-action="drive-connect" type="button"' +
+        (st.busy || st.connecting ? ' disabled' : '') + '>' +
+        (st.busy || st.connecting ? 'بستنى جوجل…' : 'اربط Google Drive') + '</button>' +
         '<div class="tiny muted" style="margin-top:8px;line-height:1.8">تدوس مرة واحدة وتوافق على حسابك، وبعد كده التطبيق بيحفظ نسخة لوحده في Drive بعد أي تعديل — ملف واحد بتاريخه، وآخر ٥ نسخ بس. لو النت قطع أو Drive رفض، الحفظ على السيرفر بيكمّل عادي والنسخة بتتحاول تاني بعدين.</div>' +
         '<div class="tiny muted" style="margin-top:8px;line-height:1.8">لازم يكون فيه حساب جوجل متضاف على الجهاز نفسه. لو مفيش، ضيفه من إعدادات الأندرويد ← الحسابات ← Google. ومن غير حساب، الطريق التاني: صدّر ملف JSON من «المشاركة وتصدير البيانات» وارجعه بـ «رجّع نسختك».</div>' +
         '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>';

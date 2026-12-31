@@ -2685,19 +2685,17 @@
       case 'backup-export-local': backupExportLocal(); break;
       case 'drive-connect':
         try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
-        /* the page goes to Google and comes back; drive.js picks the token up
-           from the address bar and takes the first copy */
-        U.toast('بفتح حساب جوجل…');
-        Drive.connect().catch(function () {
-          U.toast('مقدرتش أفتح تسجيل Google', 'bad');
-          render();
+        /* every answer comes from Drive.connect: the sheet it leaves behind says
+           what is missing, and «ضيف حساب» is one tap away when there is none */
+        Drive.connect().catch(function () { U.toast('مقدرتش أفتح تسجيل Google', 'bad'); render(); });
+        break;
+      case 'drive-add-account':
+        Drive.addAccount().then(function (ok) {
+          if (!ok) { U.toast('مقدرتش أفتح شاشة الحسابات', 'bad'); return; }
+          U.closeSheet();
+          window.__driveAwaitAccount = true;
+          U.toast('ضيف حساب جوجل، وبعد ما تخلص ارجع للتطبيق وهيكمّل لوحده');
         });
-        /* and if Google never answers, say it here too: the screen must not look
-           exactly as it did before the tap */
-        setTimeout(function () {
-          var st = (window.Drive && Drive.status) ? Drive.status() : null;
-          if (st && st.lastError) { U.toast(st.lastError, 'bad'); try { render(); } catch (e) {} }
-        }, 13000);
         break;
       case 'drive-backup': {
         /* the one he presses: a copy right now, not the automatic one */

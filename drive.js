@@ -12,6 +12,48 @@ var Drive = (function () {
   var busy = false;
   var app = null;        /* { backupPayload, render, toast } supplied by app.js */
   var listeners = [];
+  /* ---------- native bridge (Android app) ----------
+     Google's Authorization API and every Drive REST call live in Java: the
+     access token never reaches this layer, and no intent is built here, so
+     package visibility cannot block the account sheet. */
+  var nseq = 0, npend = {};
+  window.__miDriveCb = function (id, json) {
+    var r = npend[id];
+    if (!r) return;
+    delete npend[id];
+    var o;
+    try { o = JSON.parse(json); } catch (e) { o = { ok: false, reason: 'internal' }; }
+    r(o || { ok: false, reason: 'internal' });
+  };
+  function nativeDrive() {
+    return !!(window.MIAndroid && window.MIAndroid.driveConnect && window.MIAndroid.driveBackup);
+  }
+  function nat(method) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve) {
+      if (!window.MIAndroid || !window.MIAndroid[method]) { resolve({ ok: false, reason: 'no-bridge' }); return; }
+      var id = 'd' + (++nseq);
+      npend[id] = resolve;
+      try { window.MIAndroid[method].apply(window.MIAndroid, [id].concat(args)); }
+      catch (e) { delete npend[id]; resolve({ ok: false, reason: 'internal' }); }
+    });
+  }
+  /* his words for each reason the native side can return */
+  function reasonText(r) {
+    var w = String(r || '');
+    if (w === 'no-account') return 'جوجل مردّش يلاقي حساب جاهز للتطبيق. لو الجهاز مفيهوش حساب جوجل، اضغط «ضيف حساب» وهنفتحلك شاشة الحسابات، وبعدها ارجع وجرّب تاني.';
+    if (w === 'play-missing') return 'خدمات Google Play مش متسطبة على الجهاز، وجوجل درايف محتاجها. النسخة محفوظة على الموبايل.';
+    if (w === 'play-outdated') return 'خدمات Google Play قديمة. حدّثها من متجر Play وجرّب تاني.';
+    if (w === 'play-disabled') return 'خدمات Google Play متقفلة. فعّلها من الإعدادات ← التطبيقات، وجرّب تاني.';
+    if (w === 'play-invalid') return 'خدمات Google Play على الجهاز مش سليمة. جرّب تحدّثها من متجر Play.';
+    if (w === 'developer-error') return 'إعدادات جوجل في التطبيق مش مطابقة للنسخة المسطبة. البلاغ اتسجل، وجرّب النسخة الجديدة.';
+    if (w === 'network') return 'مفيش نت. النسخة محفوظة على الموبايل وهنرفعها لدرايف أول ما النت يرجع.';
+    if (w === 'needs-ui') return 'محتاج تدوس «اربط Google Drive» مرة تانية عشان جوجل ياخد موافقتك من جديد.';
+    if (w === 'expired') return 'صلاحية الوصول لدرايف خلصت. دوس «اربط Google Drive» مرة تانية.';
+    if (w === 'cancelled') return '';
+    return 'حصل خطأ من جوجل. جرّب تاني بعد شوية.';
+  }
+
 
   function load() {
     try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -102,6 +144,12 @@ var Drive = (function () {
   }
 
   function upload(tk, name, json) {
+    if (nativeDrive()) {
+      return nat('driveBackup', name, json).then(function (r) {
+        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
+        return r;
+      });
+    }
     var boundary = 'myincome' + Date.now().toString(36);
     var meta = JSON.stringify({ name: name, mimeType: 'application/json' });
     var body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta +
@@ -115,6 +163,13 @@ var Drive = (function () {
   }
 
   function prune(tk) {
+    if (nativeDrive()) {
+      return listBackups().then(function (items) {
+        var keep = state.keep || [];
+        var extra = (items || []).slice(KEEP).filter(function (f) { return keep.indexOf(f.id) === -1; });
+        return Promise.all(extra.map(function (f) { return removeBackup(f.id).catch(function () {}); }));
+      }).catch(function () { });
+    }
     var q = encodeURIComponent("name contains 'my-income-backup-' and trashed = false");
     return fetch('https://www.googleapis.com/drive/v3/files?q=' + q +
       '&orderBy=createdTime desc&pageSize=50&fields=files(id,name,createdTime)&spaces=drive', {
@@ -151,8 +206,8 @@ var Drive = (function () {
     if (manual) clearTimeout(timer);
     busy = true;
     emit();
-    var tk;
-    return requestToken(manual, true)
+    var tk = null;
+    return (nativeDrive() ? Promise.resolve(null) : requestToken(manual, true))
       .then(function (t) { tk = t; return app.backupPayload(); })
       .then(function (data) {
         /* An account with nothing in it yet must not push a copy: a new sign-in
@@ -203,6 +258,17 @@ var Drive = (function () {
      survive instead of only trusting the automatic prune. */
   function listBackups() {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
+    if (nativeDrive()) {
+      return nat('driveList').then(function (r) {
+        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
+        var keep = state.keep || [];
+        return ((r.files) || [])
+          .filter(function (f) { return /^my-income-backup-.*\.json$/.test(String(f.name || '')); })
+          .map(function (f) {
+            return { id: f.id, name: f.name, at: f.createdTime, size: +f.size || 0, keep: keep.indexOf(f.id) !== -1 };
+          });
+      });
+    }
     return requestToken(false, true).then(function (tk) {
       return fetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(QUERY) +
         '&orderBy=createdTime desc&pageSize=100&fields=' + encodeURIComponent(FIELDS) + '&spaces=drive',
@@ -219,6 +285,16 @@ var Drive = (function () {
 
   function removeBackup(id) {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
+    if (nativeDrive()) {
+      return nat('driveDelete', id).then(function (r) {
+        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
+        state.keep = (state.keep || []).filter(function (x) { return x !== id; });
+        if (state.lastId === id) { state.lastName = null; state.lastAt = null; }
+        store();
+        emit();
+        return true;
+      });
+    }
     return requestToken(false, true).then(function (tk) {
       return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id), {
         method: 'DELETE', headers: { Authorization: 'Bearer ' + tk }
@@ -245,6 +321,15 @@ var Drive = (function () {
 
   function downloadBackup(id) {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
+    if (nativeDrive()) {
+      return nat('driveRestore', id).then(function (r) {
+        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
+        var data = null;
+        try { data = JSON.parse(String(r.content || '')); } catch (e) { data = null; }
+        if (!data || !data.tables) throw new Error('not_a_backup');
+        return data;
+      });
+    }
     return requestToken(false, true).then(function (tk) {
       return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', {
         headers: { Authorization: 'Bearer ' + tk }
@@ -325,7 +410,7 @@ var Drive = (function () {
   /* A tap that goes nowhere must leave a screen behind that says why, in his
      words, with the device's own facts under it. A toast disappears; this does
      not, until he closes it. */
-  function explain(msg) {
+  function explain(msg, reason) {
     var U = (typeof window !== 'undefined' && window.UI) ? window.UI : null;
     state.lastError = msg;
     store(); emit();
@@ -338,79 +423,73 @@ var Drive = (function () {
     if (d) {
       try {
         var j = JSON.parse(d);
-        facts = '<div class="tiny muted" style="margin-top:10px;line-height:1.9">' +
-          'Play services: ' + (j.playServicesOk ? 'موجودة' : 'مش متاحة (كود ' + j.playServicesStatus + ')') +
-          ' — نسخة ' + U.esc(j.gmsVersionName || 'مش معروفة') +
-          '<br>حسابات جوجل على الجهاز: ' + j.googleAccounts +
-          '<br>اختيار الحساب بيتفتح: ' + ((j.chooseAccountResolves || j.signInHubResolves) ? 'متاح' : 'مش متاح') +
-          '<br>الجهاز: ' + U.esc(j.device || '') + ' — أندرويد ' + j.sdk + (j.darkMode ? ' — وضع ليلي' : '') +
-          '</div>';
+        var lines = [];
+        if (j.playServicesOk === true) {
+          lines.push('Play services: موجودة' + (j.gmsVersionName ? ' — نسخة ' + U.esc(j.gmsVersionName) : ''));
+        } else if (typeof j.playServicesStatus === 'number') {
+          lines.push('Play services: مش متاحة (كود ' + j.playServicesStatus + ')' +
+            (j.gmsVersionName ? ' — نسخة ' + U.esc(j.gmsVersionName) : ''));
+        } else {
+          lines.push('Play services: مش معروفة');
+        }
+        if (typeof j.googleAccounts === 'number' && j.googleAccounts > 0) {
+          lines.push('حسابات جوجل على الجهاز: ' + j.googleAccounts);
+        }
+        if (j.chooseAccountResolves === true || j.signInHubResolves === true) {
+          lines.push('اختيار الحساب بيتفتح: متاح');
+        } else if (j.chooseAccountResolves === false && j.signInHubResolves === false) {
+          lines.push('اختيار الحساب بيتفتح: مش متاح');
+        }
+        if (j.device) {
+          lines.push('الجهاز: ' + U.esc(j.device) + (typeof j.sdk === 'number' ? ' — أندرويد ' + j.sdk : '') + (j.darkMode === true ? ' — وضع ليلي' : ''));
+        }
+        facts = '<div class="tiny muted" style="margin-top:10px;line-height:1.9">' + lines.join('<br>') + '</div>';
       } catch (e) { }
     }
     try {
+      var add = (window.MIAndroid && window.MIAndroid.driveAddAccount)
+        ? '<button class="btn block primary" data-action="drive-add-account" type="button" style="margin-top:12px">ضيف حساب</button>'
+        : '';
       U.openSheet('Google Drive',
         '<div style="line-height:1.85">' + U.esc(msg) + '</div>' + facts +
-        '<button class="btn block primary" data-action="drive-connect" type="button" style="margin-top:12px">جرّب تاني</button>' +
+        '<button class="btn block ' + (add ? 'ghost' : 'primary') + '" data-action="drive-connect" type="button" style="margin-top:12px">جرّب تاني</button>' +
+        add +
         '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:8px">قفل</button>');
     } catch (e) { try { U.toast(msg, 'bad'); } catch (e2) { } }
   }
 
   function connect() {
-    /* In the Android app the page is a file:// page, so a Google redirect has
-       nowhere to come back to. The account sheet is opened natively instead and
-       hands the access token back to adoptToken. */
-    if (window.MIAndroid && window.MIAndroid.connectDrive) {
-      var cfgA = window.MY_INCOME_CONFIG || {};
-      var webId = cfgA.FIREBASE_GOOGLE_WEB_CLIENT_ID || cfgA.GOOGLE_CLIENT_ID || '';
+    /* In the Android app every Google call is native: Play services' own
+       Authorization API builds the account sheet, and the token stays in Java.
+       Nothing here builds an intent or resolves one. */
+    if (nativeDrive()) {
       state.needsTap = false;
       state.lastError = null;
       busy = true; emit();
-      /* A tap must always lead somewhere. If Google never answers — no Google
-         account on the device, Play services missing, the sheet dismissed by the
-         system — this says so instead of leaving the screen exactly as it was. */
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
       state.timer = setTimeout(function () {
         if (!busy) return;
         busy = false;
-        explain('جوجل مردّش خالص. اتأكد إن فيه حساب جوجل على الجهاز (الإعدادات ← الحسابات) وإن Play services متحدّثة، وبعدين جرّب تاني.');
-      }, 12000);
-      window.__miDriveToken = function (tok, email) {
+        explain('جوجل مردّش خالص. جرّب تاني بعد شوية، ولو نفس الحاجة حصلت اقفل التطبيق وافتحه.');
+      }, 45000);
+      return nat('driveConnect').then(function (r) {
         if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         busy = false;
-        if (!tok) {
-          state.lastError = 'مقدرتش أوصّل جوجل درايف. جرّب تاني.';
+        if (r && r.ok) {
+          try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
+          state.connected = true;
+          state.googleEmail = r.email || state.googleEmail || null;
+          state.lastError = null;
+          state.needsTap = false;
           store(); emit();
-          return;
+          setTimeout(function () { backup('connect'); }, 2500);
+          return { ok: true };
         }
-        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
-        adoptToken(tok, 3300);
-        state.googleEmail = email || state.googleEmail || null;
-        store(); emit();
-      };
-      window.__miDriveFail = function (why) {
-        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
-        busy = false;
-        /* say what is actually missing, in his words, not a code */
-        var w = String(why || '');
-        var msg;
-        if (/play_services/.test(w)) {
-          msg = 'خدمات جوجل (Play services) مش موجودة أو محتاجة تحديث على التابلت. من Play ستور: دوّر على «Google Play services» وحدّثها، وبعدين جرّب تاني.';
-        } else if (/no_google_account/.test(w)) {
-          msg = 'مفيش حساب جوجل متضاف على التابلت. من إعدادات الأندرويد: الحسابات ← ضيف حساب ← Google، وبعدين جرّب تاني.';
-        } else if (/cancel|canceled|12501/i.test(w)) {
-          msg = 'قفلت اختيار الحساب قبل ما تختار. جرّب تاني واختار حسابك.';
-        } else {
-          msg = 'مقدرتش أوصّل جوجل درايف (' + w + '). النسخة على الموبايل وعلى السيرفر شغالة عادي.';
-        }
-        explain(msg);
-      };
-      try { window.MIAndroid.connectDrive(webId); } catch (e) {
-        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
-        busy = false;
-        state.lastError = 'مقدرتش أفتح حساب جوجل. جرّب تاني.';
-        store(); emit();
-      }
-      return Promise.resolve(null);
+        var why = (r && r.reason) || 'internal';
+        if (why === 'cancelled') { store(); emit(); return { ok: false, reason: why }; }
+        explain(reasonText(why), why);
+        return { ok: false, reason: why };
+      });
     }
     try {
       var params = [
@@ -429,7 +508,30 @@ var Drive = (function () {
     }
   }
 
+  /* the system add-account screen, so a device with no Google account is one tap
+     away from working instead of a dead end */
+  function addAccount() {
+    if (!window.MIAndroid || !window.MIAndroid.driveAddAccount) return Promise.resolve(false);
+    return nat('driveAddAccount').then(function (r) { return !!(r && r.ok); });
+  }
+
+  /* after he comes back from the add-account screen: re-check and carry on with
+     the copy he was trying to make */
+  function recheck() {
+    if (!nativeDrive()) return Promise.resolve(null);
+    return nat('driveConnect').then(function (r) {
+      if (r && r.ok) {
+        state.connected = true;
+        state.lastError = null;
+        store(); emit();
+        setTimeout(function () { backup('connect'); }, 2500);
+      }
+      return r;
+    });
+  }
+
   function disconnect() {
+    if (nativeDrive()) { try { nat('driveDisconnect'); } catch (e) { } }
     state = {};
     token = null;
     clearTimeout(timer);
@@ -460,6 +562,16 @@ var Drive = (function () {
   }
 
   function init(bridge) {
+    /* coming back from the system add-account screen: check again and carry on */
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden || !window.__driveAwaitAccount) return;
+        window.__driveAwaitAccount = false;
+        recheck().then(function (r) {
+          if (r && r.ok) { try { if (window.UI) UI.toast('اتربط جوجل درايف ✓', 'good'); } catch (e) { } }
+        });
+      });
+    } catch (e) { }
     app = bridge || null;
     installHooks();
     if (consumeRedirect()) {
@@ -477,6 +589,8 @@ var Drive = (function () {
     token: tokenFor,
     connect: connect,
     adoptToken: adoptToken,
+    addAccount: addAccount,
+    recheck: recheck,
     disconnect: disconnect,
     backupNow: function () { return backup('manual'); },
     listBackups: listBackups,
