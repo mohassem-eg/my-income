@@ -42,10 +42,11 @@ var Drive = (function () {
   function reasonText(r) {
     var w = String(r || '');
     if (w === 'no-account') return 'جوجل مردّش يلاقي حساب جاهز للتطبيق. لو الجهاز مفيهوش حساب جوجل، اضغط «ضيف حساب» وهنفتحلك شاشة الحسابات، وبعدها ارجع وجرّب تاني.';
-    if (w === 'play-missing') return 'خدمات Google Play مش متسطبة على الجهاز، وجوجل درايف محتاجها. النسخة محفوظة على الموبايل.';
+    if (w === 'play-missing') return 'التطبيق مش قادر يستخدم خدمات Google Play دلوقتي. جرّب تاني بعد شوية.';
     if (w === 'play-outdated') return 'خدمات Google Play قديمة. حدّثها من متجر Play وجرّب تاني.';
     if (w === 'play-disabled') return 'خدمات Google Play متقفلة. فعّلها من الإعدادات ← التطبيقات، وجرّب تاني.';
     if (w === 'play-invalid') return 'خدمات Google Play على الجهاز مش سليمة. جرّب تحدّثها من متجر Play.';
+    if (w === 'play-unavailable') return 'جوجل مردّش يفتح خدمات Play. اقفل التطبيق وافتحه وجرّب تاني.';
     if (w === 'developer-error') return 'إعدادات جوجل في التطبيق مش مطابقة للنسخة المسطبة. البلاغ اتسجل، وجرّب النسخة الجديدة.';
     if (w === 'network') return 'مفيش نت. النسخة محفوظة على الموبايل وهنرفعها لدرايف أول ما النت يرجع.';
     if (w === 'needs-ui') return 'محتاج تدوس «اربط Google Drive» مرة تانية عشان جوجل ياخد موافقتك من جديد.';
@@ -428,7 +429,7 @@ var Drive = (function () {
         var j = JSON.parse(d);
         var lines = [];
         if (j.playServicesOk === true) {
-          lines.push('Play services: موجودة' + (j.gmsVersionName ? ' — نسخة ' + U.esc(j.gmsVersionName) : ''));
+          lines.push('Play services: متسطبة' + (j.gmsVersionName ? ' — نسخة ' + U.esc(j.gmsVersionName) : ''));
         } else if (typeof j.playServicesStatus === 'number') {
           lines.push('Play services: مش متاحة (كود ' + j.playServicesStatus + ')' +
             (j.gmsVersionName ? ' — نسخة ' + U.esc(j.gmsVersionName) : ''));

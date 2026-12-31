@@ -1026,10 +1026,7 @@
     ]).then(function (r) {
       var all = r[0] || {};
       var z = r[1] || {};
-      return {
-        app: 'my-income',
-        exported_at: new Date().toISOString(),
-        tables: {
+      var tables = {
           income_sources: all.sources || [],
           source_details: all.details || [],
           income_entries: all.entries || [],
@@ -1040,7 +1037,23 @@
           zakat_entries: z.entries || [],
           expense_items: (r[3] && r[3].items) || [],
           notes: (r[2] && r[2].notes) || []
-        }
+      };
+      /* what a copy is, in the file itself: which app, which schema, when, how
+         many rows, and a check a reader can repeat without the app */
+      var counts = {};
+      Object.keys(tables).forEach(function (k) { counts[k] = (tables[k] || []).length; });
+      var body = JSON.stringify(tables);
+      var h = 5381;
+      for (var i = 0; i < body.length; i++) { h = ((h * 33) ^ body.charCodeAt(i)) >>> 0; }
+      return {
+        app: 'my-income',
+        app_name: 'My Income and Zakat',
+        backup_version: 1,
+        schema_version: 1,
+        exported_at: new Date().toISOString(),
+        counts: counts,
+        checksum: 'djb2:' + h.toString(16) + ':' + body.length,
+        tables: tables
       };
     });
   }

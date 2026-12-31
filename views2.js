@@ -272,7 +272,8 @@
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
       (st.connecting ? '<div class="notice" style="margin-top:8px">بستنى تسجيل جوجل… لو مفيش حاجة ظهرت، استنى شوية وهتلاقي رسالة بتقول إيه اللي حصل.</div>' : '') +
-      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل — مفيش زرار ليها.</div>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة دلوقتي، الزرار ده.</div>' +
+      '<button class="btn block primary" data-action="drive-backup" type="button" style="margin-top:8px">نسخة على Drive الآن</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
       '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
   }
