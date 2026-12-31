@@ -356,6 +356,7 @@ var Drive = (function () {
         state.lastName = SNAPSHOT_NAME;
         state.lastSize = body.length;
         state.lastError = null;
+        if (!manual) state.lastAutoAt = new Date().toISOString();
         store();
         out.ok = true;
         out.name = SNAPSHOT_NAME;
@@ -433,10 +434,24 @@ var Drive = (function () {
       });
   }
 
+  /* The automatic copy: five seconds after the last edit, but never more often
+     than once every ten minutes. The first edit starts the window; edits inside
+     it wait for it to expire. A copy he presses himself always goes through. */
+  var AUTO_MIN_GAP_MS = 10 * 60 * 1000;
+  var AUTO_DEBOUNCE_MS = 5000;
+
+  function autoDelay(now) {
+    var t = (typeof now === 'number') ? now : Date.now();
+    var since = state.lastAutoAt ? (t - new Date(state.lastAutoAt).getTime()) : Infinity;
+    if (!(since >= 0)) since = Infinity;
+    var left = AUTO_MIN_GAP_MS - since;
+    return left > AUTO_DEBOUNCE_MS ? left : AUTO_DEBOUNCE_MS;
+  }
+
   function schedule() {
     if (!state.connected) return;
     clearTimeout(timer);
-    timer = setTimeout(function () { backup('auto'); }, 5000);
+    timer = setTimeout(function () { backup('auto'); }, autoDelay());
   }
 
   /* On a phone Chrome the popup can come back blank and the app never sees the
@@ -791,6 +806,7 @@ var Drive = (function () {
     adoptToken: adoptToken,
     addAccount: addAccount,
     shouldPrompt: shouldPrompt,
+    autoDelay: autoDelay,
     markPrompted: markPrompted,
     knownEmail: knownEmail,
     recheck: recheck,
