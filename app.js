@@ -2471,6 +2471,42 @@
     });
   }
 
+  /* A page error must leave a note instead of an empty screen: the message and
+     the first lines of the stack go to storage and are shown on the next open. */
+  (function () {
+    function note(kind, msg, stack) {
+      try {
+        localStorage.setItem('mi.jserr', JSON.stringify({
+          kind: kind, msg: String(msg || '').slice(0, 400),
+          stack: String(stack || '').slice(0, 1200), at: new Date().toISOString()
+        }));
+      } catch (e) { }
+    }
+    window.addEventListener('error', function (e) {
+      note('error', (e && e.message) || 'error', (e && (e.error && e.error.stack)) || '');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      note('promise', (r && (r.message || r)) || 'rejection', (r && r.stack) || '');
+    });
+    /* shown once, and only if the app is still standing */
+    setTimeout(function () {
+      var raw = null;
+      try { raw = localStorage.getItem('mi.jserr'); } catch (e) { return; }
+      if (!raw) return;
+      try { localStorage.removeItem('mi.jserr'); } catch (e) { }
+      var o = {};
+      try { o = JSON.parse(raw); } catch (e) { o = { msg: raw }; }
+      try {
+        U.openSheet('خطأ في الصفحة',
+          '<div style="line-height:1.85">حصل خطأ والتطبيق مكمّلش. ده نصه، ومحتاجينه عشان يتصلح:</div>' +
+          '<div class="tiny" dir="ltr" style="margin-top:10px;white-space:pre-wrap;text-align:start;max-height:220px;overflow:auto">' +
+          U.esc(String(o.kind || '') + ': ' + String(o.msg || '') + '\n' + String(o.stack || '').slice(0, 800)) + '</div>' +
+          '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:10px">قفل</button>');
+      } catch (e) { }
+    }, 4000);
+  })();
+
   /* ------------------------------------------------------------------ actions */
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest ? ev.target.closest('[data-action]') : null;

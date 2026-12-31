@@ -762,13 +762,11 @@ var Drive = (function () {
         var U = window.UI;
         if (!U) return;
         var head = '';
-        try {
-          if (window.MIAndroid && window.MIAndroid.driveDiagnose) {
-            var dj = JSON.parse(String(window.MIAndroid.driveDiagnose() || '{}'));
-            head = '<div class="kv" style="margin-bottom:8px"><span>الإصدار</span><span>' +
-              U.esc(String(dj.versionName || '?')) + ' (' + (dj.versionCode || 0) + ')</span></div>';
-          }
-        } catch (e) { }
+        var m = /build=([^\s]+)\s+\(([0-9]+)\)/.exec(txt);
+        if (m) {
+          head = '<div class="kv" style="margin-bottom:8px"><span>الإصدار اللي قفل</span><span>' +
+            U.esc(m[1]) + ' (' + U.esc(m[2]) + ')</span></div>';
+        }
         U.openSheet('آخر مرة التطبيق قفل',
           head + '<div style="line-height:1.85">التطبيق قفل آخر مرة وهو بيكلم جوجل. ده اللي حصل، ومحتاجينه عشان يتصلح:</div>' +
           '<div class="tiny" dir="ltr" style="margin-top:10px;white-space:pre-wrap;text-align:start;line-height:1.5;max-height:240px;overflow:auto">' +
