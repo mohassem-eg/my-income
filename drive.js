@@ -146,6 +146,85 @@ var Drive = (function () {
     });
   }
 
+  /* ---------- the Drive REST layer, copied from Black List 1.67 ----------
+     The page holds the token (native hands it over), api() retries exactly once
+     after a 401/403 by asking for a fresh token, and the snapshot is one file
+     that is PATCHed by its stored id, created only when it is not there. */
+  var gtoken = null, remoteFileId = null, pendingTokenResolve = null;
+  window.__miDriveTokenHook = function (t) {
+    gtoken = t || null;
+    var r = pendingTokenResolve;
+    pendingTokenResolve = null;
+    if (r) r(t);
+  };
+  var DRIVE = 'https://www.googleapis.com/drive/v3';
+  var UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+  var SNAPSHOT_NAME = 'my-income-backup.json';
+
+  function newToken() {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      pendingTokenResolve = function (tok) { if (!settled) { settled = true; resolve(tok); } };
+      try { nat('driveConnect', (window.MY_INCOME_CONFIG || {}).FIREBASE_GOOGLE_WEB_CLIENT_ID || '').then(function (r) {
+        if (!settled && (!r || !r.ok)) { settled = true; reject(new Error('drive_needs_grant')); }
+      }); } catch (e) { settled = true; reject(e); }
+      setTimeout(function () { if (!settled) { settled = true; reject(new Error('token_timeout')); } }, 20000);
+    });
+  }
+
+  function api(url, opts, retried) {
+    opts = opts || {};
+    opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + gtoken });
+    return fetch(url, opts).then(function (r) {
+      if ((r.status === 401 || r.status === 403) && !retried) {
+        gtoken = '';
+        return newToken().then(function (t) { gtoken = t; return api(url, opts, true); });
+      }
+      if (!r.ok) throw new Error('drive_' + r.status);
+      return r;
+    });
+  }
+
+  function is404(e) { return !!(e && /drive_404/.test(String(e.message || ''))); }
+
+  function multipartBody(boundary, meta, body) {
+    var head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta +
+      '\r\n--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n';
+    var tail = '\r\n--' + boundary + '--';
+    try { return new Blob([head, body, tail], { type: 'multipart/related; boundary=' + boundary }); }
+    catch (e) { return head + body + tail; }
+  }
+
+  function findSnapshot() {
+    var q = encodeURIComponent("name='" + SNAPSHOT_NAME + "' and trashed=false");
+    return api(DRIVE + '/files?spaces=drive&fields=files(id,name,modifiedTime)&q=' + q)
+      .then(function (r) { return r.json(); })
+      .then(function (d) { return (d && d.files && d.files[0]) || null; });
+  }
+
+  function createSnapshotFile(body) {
+    var b = 'mi' + Math.random().toString(16).slice(2);
+    var meta = JSON.stringify({ name: SNAPSHOT_NAME });
+    return api(UPLOAD + '/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/related; boundary=' + b },
+      body: multipartBody(b, meta, body)
+    }).then(function (r) { return r.json(); }).then(function (d) { remoteFileId = d.id; return d.id; });
+  }
+
+  function writeSnapshot(body) {
+    if (remoteFileId) {
+      return api(UPLOAD + '/files/' + remoteFileId + '?uploadType=media', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body
+      }).catch(function (e) {
+        if (!is404(e)) throw e;
+        remoteFileId = null;
+        return createSnapshotFile(body);
+      });
+    }
+    return createSnapshotFile(body);
+  }
+
   function stamp() {
     var d = new Date();
     function p(n) { return ('0' + n).slice(-2); }
@@ -214,52 +293,49 @@ var Drive = (function () {
 
   function backup(reason) {
     var manual = reason === 'manual';
-    var out = { ok: false, name: null, at: null, error: null };
+    var out = { ok: false, name: SNAPSHOT_NAME, at: null, error: null };
     if (busy) { out.error = 'فيه نسخة شغالة دلوقتي، استنى ثانية'; return Promise.resolve(out); }
     if (!state.connected) { out.error = 'لسه مش مربوط بـ Google Drive'; return Promise.resolve(out); }
     if (!app) { out.error = 'التطبيق لسه بيقوم'; return Promise.resolve(out); }
-    /* the copy he pressed for already carries everything the timer was waiting
-       for, so the automatic one it would have made is not needed */
     if (manual) clearTimeout(timer);
     busy = true;
     emit();
-    var tk = null;
-    return (nativeDrive() ? Promise.resolve(null) : requestToken(manual, true))
-      .then(function (t) { tk = t; return app.backupPayload(); })
+    var body = null;
+    return Promise.resolve()
+      .then(function () { return app.backupPayload(); })
       .then(function (data) {
-        /* An account with nothing in it yet must not push a copy: a new sign-in
-           seeds the six sources, and that alone would write an empty backup and
-           then prune one of his real ones to keep only the newest five. The
-           automatic copy waits until there is something worth saving. */
         if (!manual && !hasAnything(data)) { out.skipped = true; return null; }
-        var name = 'my-income-backup-' + stamp() + '.json';
-        out.name = name;
-        return upload(tk, name, JSON.stringify(data, null, 1));
+        body = JSON.stringify(data, null, 1);
+        if (!gtoken) return newToken().then(function (t) { if (!t) throw new Error('drive_needs_grant'); });
+        return null;
       })
-      .then(function (file) {
-        if (!file) return null;   /* skipped on purpose, nothing to record */
+      .then(function () {
+        if (!body) return null;
+        return writeSnapshot(body);
+      })
+      .then(function (id) {
+        if (!body) return null;
         state.lastAt = new Date().toISOString();
-        state.lastName = (file && file.name) || out.name;
-        state.lastSize = file && file.size ? +file.size : null;
+        state.lastName = SNAPSHOT_NAME;
+        state.lastSize = body.length;
         state.lastError = null;
         store();
         out.ok = true;
-        out.name = state.lastName;
+        out.name = SNAPSHOT_NAME;
         out.at = state.lastAt;
-        return prune(tk);
+        out.id = remoteFileId || (typeof id === 'string' ? id : null);
+        return null;
       })
       .catch(function (err) {
         var msg = String((err && err.message) || err);
-        /* Google only hands a fresh token back inside a click, so after the
-           hour is up the next copy needs one tap in الإعدادات. Say that plainly
-           instead of showing a Google error he cannot read. */
-        state.needsTap = /timeout|popup|no_token|sign_in/.test(msg);
+        state.needsTap = /needs_grant|token_timeout|drive_401|drive_403/.test(msg);
         state.lastError = state.needsTap
-          ? 'محتاج تدوس «اربط Google Drive» مرة تانية عشان النسخة الجديدة تكمل. بياناتك على السيرفر زي ما هي.'
+          ? 'محتاج تدوس «اربط Google Drive» مرة تانية عشان النسخة الجديدة تكمل. بياناتك على الموبايل زي ما هي.'
           : msg.slice(0, 160);
         store();
         out.ok = false;
         out.error = state.lastError;
+        out.reason = msg.slice(0, 80);
       })
       .then(function () {
         busy = false;
@@ -269,97 +345,46 @@ var Drive = (function () {
   }
 
   var FIELDS = 'files(id,name,createdTime,size)';
-  var QUERY = "name contains 'my-income-backup-' and trashed = false";
+  var QUERY = "name = '" + SNAPSHOT_NAME + "' and trashed = false";
 
-  /* The backups already in his Drive, newest first, so he can choose which ones
-     survive instead of only trusting the automatic prune. */
   function listBackups() {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
-    if (nativeDrive()) {
-      return nat('driveList').then(function (r) {
-        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
-        var keep = state.keep || [];
-        return ((r.files) || [])
-          .filter(function (f) { return /^my-income-backup-.*\.json$/.test(String(f.name || '')); })
-          .map(function (f) {
-            return { id: f.id, name: f.name, at: f.createdTime, size: +f.size || 0, keep: keep.indexOf(f.id) !== -1 };
-          });
-      });
-    }
-    return requestToken(false, true).then(function (tk) {
-      return fetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(QUERY) +
-        '&orderBy=createdTime desc&pageSize=100&fields=' + encodeURIComponent(FIELDS) + '&spaces=drive',
-        { headers: { Authorization: 'Bearer ' + tk } }).then(check);
-    }).then(function (r) {
-      var keep = state.keep || [];
-      return ((r && r.files) || [])
-        .filter(function (f) { return /^my-income-backup-.*\.json$/.test(String(f.name || '')); })
-        .map(function (f) {
-          return { id: f.id, name: f.name, at: f.createdTime, size: +f.size || 0, keep: keep.indexOf(f.id) !== -1 };
-        });
+    return findSnapshot().then(function (f) {
+      if (!f) return [];
+      return [{ id: f.id, name: f.name, at: f.modifiedTime, size: 0, keep: true }];
     });
   }
 
   function removeBackup(id) {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
-    if (nativeDrive()) {
-      return nat('driveDelete', id).then(function (r) {
-        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
-        state.keep = (state.keep || []).filter(function (x) { return x !== id; });
-        if (state.lastId === id) { state.lastName = null; state.lastAt = null; }
-        store();
-        emit();
-        return true;
-      });
-    }
-    return requestToken(false, true).then(function (tk) {
-      return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id), {
-        method: 'DELETE', headers: { Authorization: 'Bearer ' + tk }
-      });
-    }).then(function (res) {
-      /* DELETE answers 204 with no body */
-      if (res && res.ok === false) throw new Error('drive_' + res.status);
-      state.keep = (state.keep || []).filter(function (x) { return x !== id; });
-      if (state.lastId === id) { state.lastName = null; state.lastAt = null; }
-      store();
-      emit();
+    return api(DRIVE + '/files/' + encodeURIComponent(id), { method: 'DELETE' }).then(function () {
+      if (remoteFileId === id) remoteFileId = null;
+      state.lastName = null; state.lastAt = null;
+      store(); emit();
       return true;
     });
   }
 
-  function keepBackup(id, on) {
-    var keep = (state.keep || []).filter(function (x) { return x !== id; });
-    if (on) keep.push(id);
-    state.keep = keep;
-    store();
-    emit();
-    return keep.slice();
+  function keepBackup() { return []; }
+
+  function downloadLatest() {
+    return findSnapshot().then(function (f) {
+      if (!f) throw new Error('drive_404');
+      remoteFileId = f.id;
+      return downloadBackup(f.id);
+    });
   }
 
   function downloadBackup(id) {
     if (!state.connected) return Promise.reject(new Error('not_connected'));
-    if (nativeDrive()) {
-      return nat('driveRestore', id).then(function (r) {
-        if (!r || !r.ok) throw new Error('drive_' + ((r && r.reason) || 'internal'));
+    return api(DRIVE + '/files/' + encodeURIComponent(id || '') + '?alt=media')
+      .then(function (r) { return r.text(); })
+      .then(function (txt) {
         var data = null;
-        try { data = JSON.parse(String(r.content || '')); } catch (e) { data = null; }
+        try { data = JSON.parse(String(txt || '')); } catch (e) { data = null; }
         if (!data || !data.tables) throw new Error('not_a_backup');
         return data;
       });
-    }
-    return requestToken(false, true).then(function (tk) {
-      return fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', {
-        headers: { Authorization: 'Bearer ' + tk }
-      });
-    }).then(function (res) {
-      if (!res.ok) throw new Error('drive_' + res.status);
-      return res.text();
-    }).then(function (txt) {
-      var data = null;
-      try { data = JSON.parse(String(txt || '')); } catch (e) { data = null; }
-      if (!data || !data.tables) throw new Error('not_a_backup');
-      return data;
-    });
   }
 
   function schedule() {
@@ -719,6 +744,7 @@ var Drive = (function () {
     removeBackup: removeBackup,
     keepBackup: keepBackup,
     downloadBackup: downloadBackup,
+    downloadLatest: downloadLatest,
     schedule: schedule
   };
 })();
