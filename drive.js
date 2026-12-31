@@ -47,6 +47,7 @@ var Drive = (function () {
     if (w === 'play-disabled') return 'خدمات Google Play متقفلة. فعّلها من الإعدادات ← التطبيقات، وجرّب تاني.';
     if (w === 'play-invalid') return 'خدمات Google Play على الجهاز مش سليمة. جرّب تحدّثها من متجر Play.';
     if (w === 'play-unavailable') return 'جوجل مردّش يفتح خدمات Play. اقفل التطبيق وافتحه وجرّب تاني.';
+    if (/^wrong-target/.test(w)) return 'التطبيق مش لاقي شاشة تسجيل جوجل الرسمية، فمش بيفتح أي تطبيق تاني. جرّب تحدّث خدمات Google Play، ولو حصل تاني ابعتلي الرسالة اللي تحت.';
     if (w === 'gms-version-missing') return 'التطبيق ناقصه سطر إعدادات جوجل في ملفه، فجوجل مش بيرضى يفتح اختيار الحساب. دي غلطة في بناء النسخة، وهتتصلح في النسخة الجديدة.';
     if (w === 'developer-error') return 'إعدادات جوجل في التطبيق مش مطابقة للنسخة المسطبة. البلاغ اتسجل، وجرّب النسخة الجديدة.';
     if (w === 'network') return 'مفيش نت. النسخة محفوظة على الموبايل وهنرفعها لدرايف أول ما النت يرجع.';
@@ -456,6 +457,12 @@ var Drive = (function () {
           lines.push('الحساب اللي اتجرّب: مفيش حساب متسجل لسه');
         }
         lines.push('اختيار الحساب: ' + (j.chooserLaunched === true ? 'اتفتح' : 'مافتحش'));
+        try {
+          if (window.MIAndroid && window.MIAndroid.driveLastIntent) {
+            var li = String(window.MIAndroid.driveLastIntent() || '');
+            if (li) lines.push('آخر Intent: <bdi dir="ltr">' + U.esc(li) + '</bdi>');
+          }
+        } catch (e) { }
         facts = '<div class="tiny muted" style="margin-top:10px;line-height:1.9">' + lines.join('<br>') + '</div>';
       } catch (e) { }
     }
