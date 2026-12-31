@@ -447,6 +447,12 @@ var Drive = (function () {
         if (j.device) {
           lines.push('الجهاز: ' + U.esc(j.device) + (typeof j.sdk === 'number' ? ' — أندرويد ' + j.sdk : '') + (j.darkMode === true ? ' — وضع ليلي' : ''));
         }
+        if (j.savedEmail) {
+          lines.push('الحساب اللي اتجرّب: <bdi dir="ltr">' + U.esc(j.savedEmail) + '</bdi>');
+        } else {
+          lines.push('الحساب اللي اتجرّب: مفيش حساب متسجل لسه');
+        }
+        lines.push('اختيار الحساب: ' + (j.chooserLaunched === true ? 'اتفتح' : 'مافتحش'));
         facts = '<div class="tiny muted" style="margin-top:10px;line-height:1.9">' + lines.join('<br>') + '</div>';
       } catch (e) { }
     }
@@ -454,8 +460,14 @@ var Drive = (function () {
       var add = (window.MIAndroid && window.MIAndroid.driveAddAccount)
         ? '<button class="btn block primary" data-action="drive-add-account" type="button" style="margin-top:12px">ضيف حساب</button>'
         : '';
+      /* the stage and Google's own code, in Latin, under the Arabic sentence:
+         without it the sheet cannot say what happened */
+      var codeLine = reason
+        ? '<div class="tiny muted" dir="ltr" style="margin-top:8px;text-align:start;line-height:1.6">stage: ' +
+          U.esc(String(reason)) + '</div>'
+        : '';
       U.openSheet('Google Drive',
-        '<div style="line-height:1.85">' + U.esc(msg) + '</div>' + facts +
+        '<div style="line-height:1.85">' + U.esc(msg) + '</div>' + codeLine + facts +
         '<button class="btn block ' + (add ? 'ghost' : 'primary') + '" data-action="drive-connect" type="button" style="margin-top:12px">جرّب تاني</button>' +
         add +
         '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:8px">قفل</button>');
@@ -476,7 +488,8 @@ var Drive = (function () {
         busy = false;
         explain('جوجل مردّش خالص. جرّب تاني بعد شوية، ولو نفس الحاجة حصلت اقفل التطبيق وافتحه.');
       }, 45000);
-      return nat('driveConnect').then(function (r) {
+      var webId = (window.MY_INCOME_CONFIG || {}).FIREBASE_GOOGLE_WEB_CLIENT_ID || (window.MY_INCOME_CONFIG || {}).GOOGLE_CLIENT_ID || '';
+      return nat('driveConnect', webId).then(function (r) {
         if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         busy = false;
         if (r && r.ok) {
@@ -529,7 +542,8 @@ var Drive = (function () {
      the copy he was trying to make */
   function recheck() {
     if (!nativeDrive()) return Promise.resolve(null);
-    return nat('driveConnect').then(function (r) {
+    var webId2 = (window.MY_INCOME_CONFIG || {}).FIREBASE_GOOGLE_WEB_CLIENT_ID || (window.MY_INCOME_CONFIG || {}).GOOGLE_CLIENT_ID || '';
+    return nat('driveConnect', webId2).then(function (r) {
       if (r && r.ok) {
         state.connected = true;
         state.lastError = null;

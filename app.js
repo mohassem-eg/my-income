@@ -2702,13 +2702,57 @@
            what is missing, and «ضيف حساب» is one tap away when there is none */
         Drive.connect().catch(function () { U.toast('مقدرتش أفتح تسجيل Google', 'bad'); render(); });
         break;
-      case 'drive-add-account':
-        Drive.addAccount().then(function (ok) {
-          if (!ok) { U.toast('مقدرتش أفتح شاشة الحسابات', 'bad'); return; }
-          U.closeSheet();
-          window.__driveAwaitAccount = true;
-          U.toast('ضيف حساب جوجل، وبعد ما تخلص ارجع للتطبيق وهيكمّل لوحده');
+      case 'server-sync': {
+        if (!window.DB || !DB.syncFromServer) { U.toast('المزامنة مش متاحة في النسخة دي', 'bad'); break; }
+        U.closeSheet();
+        U.toast('بزامن مع السيرفر…');
+        DB.syncFromServer().then(function (r) {
+          var why = r && r.error;
+          var head = '';
+          if (why === 'no-config') head = 'السيرفر مش مضبوط في النسخة دي. التطبيق شغال على بيانات الموبايل، وكل حاجة محفوظة عليه.';
+          else if (why === 'no-account') head = 'محتاج تسجل دخول بحسابك الأول عشان المزامنة تشتغل. من نفس الشاشة: «تسجيل الدخول للمزامنة».';
+          else if (why === 'offline') head = 'مفيش نت دلوقتي، فمفيش مزامنة. اللي عملته محفوظ على الموبايل وهيتزامن أول ما النت يرجع.';
+          else if (why === 'server') head = 'السيرفر مردّش دلوقتي' + (r.detail ? ' (' + U.esc(r.detail) + ')' : '') + '. بياناتك على الموبايل زي ما هي، وجرّب تاني بعد شوية.';
+          if (why) {
+            U.openSheet('مزامنة من السيرفر',
+              '<div class="notice warn" style="line-height:1.85">' + head + '</div>' +
+              '<button class="btn block primary" data-action="server-sync" type="button" style="margin-top:12px">جرّب تاني</button>' +
+              '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:8px">قفل</button>');
+            render();
+            return;
+          }
+          var t = r.tables || {};
+          var names = { income_sources: 'مصادر الدخل', source_details: 'تفاصيل المصادر', income_entries: 'السجلات',
+            month_marks: 'الملاحظات الشهرية', month_expenses: 'المصاريف', zakat_years: 'سنين الزكاة',
+            zakat_payments: 'مدفوعات الزكاة', zakat_entries: 'بنود الزكاة' };
+          var rows = Object.keys(t).map(function (k) {
+            var x = t[k] || {};
+            var label = names[k] || k;
+            if (x.kept) return '<div class="kv"><span>' + label + '</span><span>السيرفر رجّع فاضي — سيبت اللي عندك (' + x.local + ')</span></div>';
+            return '<div class="kv"><span>' + label + '</span><span>' + (x.new ? 'نزل ' + x.new : 'مفيش جديد') + ' — على السيرفر ' + x.server + '</span></div>';
+          }).join('');
+          var kept = (r.keptLocal || []).length;
+          var refused = (r.refused || []).length;
+          U.openSheet('مزامنة من السيرفر',
+            '<div class="notice good" style="line-height:1.85">خلصت. نزّل ' + r.pulled + ' صف من السيرفر، وطلّع ' + r.sent + ' صف ليه.</div>' +
+            '<div style="margin-top:10px">' + rows + '</div>' +
+            (kept ? '<div class="notice warn" style="margin-top:10px;line-height:1.8">السيرفر رجّع جداول فاضية في ' + kept + ' حالة، فمسحتش حاجة عندك.</div>' : '') +
+            (refused ? '<div class="notice warn" style="margin-top:10px;line-height:1.8">السيرفر رفض ' + refused + ' صف. دول لسه على الموبايل ومش اتحلّوا لوحدهم — محتاجين نظرة.</div>' : '') +
+            '<div class="kv" style="margin-top:10px"><span>آخر مزامنة</span><span>' + U.clock(new Date(r.at)) + '</span></div>' +
+            '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:10px">تمام</button>');
+          render();
+        }).catch(function (e) {
+          U.openSheet('مزامنة من السيرفر',
+            '<div class="notice warn" style="line-height:1.85">حصل خطأ مش متوقع في المزامنة (' + U.esc(String((e && e.message) || e).slice(0, 120)) + '). بياناتك على الموبايل زي ما هي.</div>' +
+            '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:10px">قفل</button>');
         });
+        break;
+      }
+      case 'drive-add-account':
+        /* Google's own chooser, where he can pick an existing account or add one
+           and grant the drive.file permission. Never the phone's Settings. */
+        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
+        Drive.connect().catch(function () { U.toast('مقدرتش أفتح اختيار حساب جوجل', 'bad'); });
         break;
       case 'drive-backup': {
         /* the one he presses: a copy right now, not the automatic one */

@@ -372,6 +372,63 @@
     });
   }
 
+  /* One explicit pull-and-push against the server, separate from the Drive copy.
+     It pushes what is waiting, then reads the server's own rows. Two rules:
+     an empty server answer never replaces rows on the phone, and nothing local is
+     deleted — a row the server does not have stays and goes up on the push. */
+  function syncFromServer() {
+    var started = new Date().toISOString();
+    var out = { at: started, sent: 0, pulled: 0, keptLocal: [], tables: {}, refused: [], error: null, reason: null };
+    if (!hasConfig || !hasConfig()) { out.error = 'no-config'; return Promise.resolve(out); }
+    if (!uid()) { out.error = 'no-account'; return Promise.resolve(out); }
+    var before = {};
+    ['income_sources', 'source_details', 'income_entries', 'month_marks', 'month_expenses']
+      .forEach(function (t) { before[t] = (OFFLINE && OFFLINE.rows) ? (OFFLINE.rows(t) || []).length : 0; });
+    return flush(true).then(function (n) {
+      out.sent = n || 0;
+      return Promise.all([
+        mine('income_sources').get(), mine('source_details').get(), mine('income_entries').get(),
+        mine('month_marks').get(), mine('month_expenses').get(),
+        mine('zakat_years').get(), mine('zakat_payments').get(), mine('zakat_entries').get()
+      ]);
+    }).then(function (r) {
+      var server = {
+        income_sources: docsToRows('income_sources', r[0], 'sort_order'),
+        source_details: docsToRows('source_details', r[1], 'sort_order'),
+        income_entries: docsToRows('income_entries', r[2], 'entry_date', 'desc'),
+        month_marks: docsToRows('month_marks', r[3]),
+        month_expenses: docsToRows('month_expenses', r[4]),
+        zakat_years: docsToRows('zakat_years', r[5]),
+        zakat_payments: docsToRows('zakat_payments', r[6]),
+        zakat_entries: docsToRows('zakat_entries', r[7])
+      };
+      Object.keys(server).forEach(function (t) {
+        var rows = server[t] || [];
+        var local = (OFFLINE && OFFLINE.rows) ? (OFFLINE.rows(t) || []) : [];
+        var pending = (OFFLINE && OFFLINE.applyQueue) ? OFFLINE.applyQueue(t, rows) : rows;
+        /* an empty answer is not proof that his data is gone */
+        if (!rows.length && local.length) {
+          out.keptLocal.push({ table: t, rows: local.length });
+          out.tables[t] = { server: 0, local: local.length, kept: true };
+          return;
+        }
+        if (OFFLINE && OFFLINE.putCache) OFFLINE.putCache(t, pending);
+        var seen = {};
+        local.forEach(function (x) { seen[String(x.id)] = 1; });
+        var fresh = rows.filter(function (x) { return !seen[String(x.id)]; }).length;
+        out.pulled += fresh;
+        out.tables[t] = { server: rows.length, local: local.length, new: fresh };
+      });
+      out.refused = (OFFLINE && OFFLINE.failedRows) ? OFFLINE.failedRows().slice(0, 20) : [];
+      return out;
+    }).catch(function (err) {
+      var msg = String((err && err.message) || err);
+      out.error = /network|offline|unavailable|timeout|failed to fetch|unreachable/i.test(msg) ? 'offline' : 'server';
+      out.detail = msg.slice(0, 200);
+      return out;
+    });
+  }
+
   function loadZakat() {
     if (!uid()) {
       if (!offlineOn()) return Promise.resolve({ ready: true, years: [], payments: [], entries: [], entriesReady: true, fromCache: true });
@@ -906,6 +963,7 @@
     deleteMark: deleteMark,
     describe: describe,
     flush: flush,
+    syncFromServer: syncFromServer,
     syncState: syncState,
     onSync: onSync,
     rawError: rawError

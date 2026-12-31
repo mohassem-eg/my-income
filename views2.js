@@ -415,6 +415,8 @@
       '<div class="section-title"><span>النسخ</span><span class="tiny muted">لوحده — من غير زرار</span></div>' +
       phoneCopyLine(S) +
       '<div class="kv"><span>نسخة على حسابك</span><span>' + (S.loadedAt ? U.clock(S.loadedAt) : '—') + '</span></div>' +
+      '<button class="btn block ghost" data-action="server-sync" type="button" style="margin-top:10px">مزامنة من السيرفر</button>' +
+      '<div class="tiny muted" style="margin-top:6px;line-height:1.8">بينزّل اللي على السيرفر ومش عندك، ويطلّع اللي عندك ومش على السيرفر. مش بيمسح حاجة، ومش بيستبدل صف أحدث عنده.</div>' +
       driveBlock() +
       '</div></section>' +
 
