@@ -382,10 +382,25 @@
     if (!hasConfig || !hasConfig()) { out.error = 'no-config'; return Promise.resolve(out); }
     if (!uid()) { out.error = 'no-account'; return Promise.resolve(out); }
     var before = {};
-    ['income_sources', 'source_details', 'income_entries', 'month_marks', 'month_expenses']
-      .forEach(function (t) { before[t] = (OFFLINE && OFFLINE.rows) ? (OFFLINE.rows(t) || []).length : 0; });
-    return flush(true).then(function (n) {
-      out.sent = n || 0;
+    var TAB = ['income_sources', 'source_details', 'income_entries', 'month_marks', 'month_expenses',
+      'zakat_years', 'zakat_payments', 'zakat_entries', 'expense_items', 'notes'];
+    TAB.forEach(function (t) { before[t] = (OFFLINE && OFFLINE.rows) ? (OFFLINE.rows(t) || []).length : 0; });
+    /* every row on the phone goes up first, not only what was changed while
+       signed in: a fresh install with an empty phone then pulls it all back, and
+       an account that only ever held a queue would never have his real data */
+    var pushed = 0;
+    var chain = Promise.resolve();
+    TAB.forEach(function (t) {
+      var local = (OFFLINE && OFFLINE.rows) ? (OFFLINE.rows(t) || []) : [];
+      if (!local.length) return;
+      chain = chain.then(function () {
+        return importRows(t, local).then(function (r) {
+          pushed += (r && r.written) || 0;
+        }, function () { });
+      });
+    });
+    return chain.then(function () { return flush(true); }).then(function (n) {
+      out.sent = (n || 0) + pushed;
       return Promise.all([
         mine('income_sources').get(), mine('source_details').get(), mine('income_entries').get(),
         mine('month_marks').get(), mine('month_expenses').get(),

@@ -54,6 +54,9 @@ var Drive = (function () {
     if (w === 'needs-ui') return 'محتاج تدوس «اربط Google Drive» مرة تانية عشان جوجل ياخد موافقتك من جديد.';
     if (w === 'expired') return 'صلاحية الوصول لدرايف خلصت. دوس «اربط Google Drive» مرة تانية.';
     if (w === 'cancelled') return '';
+    if (w === 'cancelled-12501') return 'قفلت اختيار الحساب قبل ما تختار. جرّب تاني واختار حسابك من الشاشة اللي هتفتح.';
+    if (w === 'result-no-data') return 'اختيار الحساب رجع من غير بيانات. جرّب تاني.';
+    if (w === 'result-error') return 'اختيار الحساب رجع بخطأ. جرّب تاني.';
     return 'حصل خطأ من جوجل. جرّب تاني بعد شوية.';
   }
 
@@ -620,6 +623,38 @@ var Drive = (function () {
   }
 
   function init(bridge) {
+    /* an outcome that arrived while the page was reloading is shown here instead
+       of being lost: the result must always land somewhere he can see */
+    function takeOutcome() {
+      var raw = '';
+      try { if (window.MIAndroid && window.MIAndroid.driveTakeOutcome) raw = String(window.MIAndroid.driveTakeOutcome() || ''); } catch (e) { return; }
+      if (!raw) return;
+      var o = null;
+      try { o = JSON.parse(raw); } catch (e) { return; }
+      if (!o) return;
+      if (o.ok) {
+        state.connected = true;
+        state.googleEmail = o.email || state.googleEmail || null;
+        state.lastError = null;
+        store(); emit();
+        var U = window.UI;
+        if (U) {
+          U.openSheet('اتربط حساب جوجل',
+            '<div class="notice good" style="line-height:1.9">الحساب اتضاف: <bdi dir="ltr">' +
+            U.esc(o.email || '') + '</bdi>. النسخة هتتحفظ على Drive بعد أي تعديل.</div>' +
+            '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:10px">تمام</button>');
+        }
+        setTimeout(function () { backup('connect'); }, 2000);
+      } else {
+        explain(reasonText(o.reason || 'internal'), o.reason || 'internal');
+      }
+    }
+    setTimeout(takeOutcome, 1200);
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) takeOutcome();
+      });
+    } catch (e) { }
     /* a crash in the Google path leaves a note: show it once, in Latin, so the
        next screenshot names the exception instead of the app just closing */
     try {
