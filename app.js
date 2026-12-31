@@ -2748,6 +2748,16 @@
         });
         break;
       }
+      case 'drive-prompt-later':
+        try { if (window.Drive && Drive.markPrompted) Drive.markPrompted(); } catch (e) { }
+        U.closeSheet();
+        U.toast('تمام — تقدر تربط الحساب في أي وقت من الإعدادات');
+        break;
+      case 'drive-clear-crash':
+        try { if (window.MIAndroid && MIAndroid.driveClearCrash) MIAndroid.driveClearCrash(); } catch (e) { }
+        U.closeSheet();
+        U.toast('اتمسحت');
+        break;
       case 'drive-add-account':
         /* Google's own chooser, where he can pick an existing account or add one
            and grant the drive.file permission. Never the phone's Settings. */
@@ -3018,6 +3028,18 @@
   setTimeout(function () { if (window.Update) checkUpdate(false); }, 6000);
   if (window.Drive) {
     Drive.init({ backupPayload: backupPayload });
+    /* First run: one card asking for his Google account, over the data and never
+       in front of it. Skippable, and once answered it does not come back. */
+    setTimeout(function () {
+      try {
+        if (!window.Drive || !Drive.shouldPrompt || !Drive.shouldPrompt()) return;
+        if (U.sheetOpen && U.sheetOpen()) return;
+        U.openSheet('حساب جوجل',
+          '<div style="line-height:1.9">نسختك بتتحفظ لوحدها على حسابك في جوجل درايف بعد أي تعديل. بياناتك على الموبايل شغالة عادي من غير الحساب ده، وتقدر تربطه بعدين من الإعدادات.</div>' +
+          '<button class="btn block primary" data-action="drive-connect" type="button" style="margin-top:12px">اربط حساب جوجل</button>' +
+          '<button class="btn block ghost" data-action="drive-prompt-later" type="button" style="margin-top:8px">مش دلوقتي</button>');
+      } catch (e) { }
+    }, 2200);
     Drive.on(function () {
       if (S.view === 'settings') render();
     });

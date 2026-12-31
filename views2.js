@@ -267,7 +267,9 @@
     } else {
       when = 'متصل — لسه مفيش نسخة اتحفظت.';
     }
+    var known = (window.Drive && Drive.knownEmail) ? Drive.knownEmail() : null;
     return '<div class="kv"><span>الحالة</span><span>متصل</span></div>' +
+      '<div class="kv"><span>الحساب</span><span><bdi dir="ltr">' + esc(known || st.email || '—') + '</bdi></span></div>' +
       '<div class="small muted" style="margin-top:6px;line-height:1.8">' + when + '</div>' +
       (st.lastError ? '<div class="notice warn" style="margin-top:8px">' + esc(st.lastError) + '</div>' : '') +
       (st.busy ? '<div class="tiny muted" style="margin-top:6px">بينسخ دلوقتي…</div>' : '') +
@@ -275,6 +277,7 @@
       '<div class="tiny muted" style="margin-top:6px;line-height:1.8">دي النسخة اللي بتتحفظ لوحدها بعد أي تعديل. لو عايز نسخة دلوقتي، الزرار ده.</div>' +
       '<button class="btn block primary" data-action="drive-backup" type="button" style="margin-top:8px">نسخة على Drive الآن</button>' +
       '<button class="btn block ghost" data-action="nav" data-view="drive" type="button" style="margin-top:10px">النسخ على Drive</button>' +
+      '<button class="btn block ghost" data-action="drive-connect" type="button" style="margin-top:8px">بدّل الحساب</button>' +
       '<button class="btn block ghost" data-action="drive-disconnect" type="button" style="margin-top:8px">افصل Drive</button>';
   }
 

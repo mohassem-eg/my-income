@@ -85,6 +85,8 @@ var Drive = (function () {
       lastError: state.lastError || null,
       lastSize: state.lastSize || null,
       needsTap: !!state.needsTap,
+      email: state.googleEmail || null,
+      prompted: !!state.prompted,
       busy: busy,
       connecting: !!state.timer
     };
@@ -532,6 +534,30 @@ var Drive = (function () {
     }
   }
 
+  /* the first-run card: shown once, skippable, and never again after a choice */
+  function shouldPrompt() {
+    if (!nativeDrive()) return false;
+    if (state.connected) return false;
+    return !state.prompted;
+  }
+
+  function markPrompted() {
+    state.prompted = true;
+    store(); emit();
+  }
+
+  /* the saved address, even before a token: the native side keeps it */
+  function knownEmail() {
+    if (state.googleEmail) return state.googleEmail;
+    try {
+      if (window.MIAndroid && window.MIAndroid.driveDiagnose) {
+        var j = JSON.parse(String(window.MIAndroid.driveDiagnose() || '{}'));
+        if (j && j.savedEmail) { state.googleEmail = j.savedEmail; return j.savedEmail; }
+      }
+    } catch (e) { }
+    return null;
+  }
+
   /* the system add-account screen, so a device with no Google account is one tap
      away from working instead of a dead end */
   function addAccount() {
@@ -587,6 +613,23 @@ var Drive = (function () {
   }
 
   function init(bridge) {
+    /* a crash in the Google path leaves a note: show it once, in Latin, so the
+       next screenshot names the exception instead of the app just closing */
+    try {
+      setTimeout(function () {
+        var txt = '';
+        try { if (window.MIAndroid && window.MIAndroid.driveLastCrash) txt = String(window.MIAndroid.driveLastCrash() || ''); } catch (e) { txt = ''; }
+        if (!txt) return;
+        var U = window.UI;
+        if (!U) return;
+        U.openSheet('آخر مرة التطبيق قفل',
+          '<div style="line-height:1.85">التطبيق قفل آخر مرة وهو بيكلم جوجل. ده اللي حصل، ومحتاجينه عشان يتصلح:</div>' +
+          '<div class="tiny" dir="ltr" style="margin-top:10px;white-space:pre-wrap;text-align:start;line-height:1.5;max-height:240px;overflow:auto">' +
+          U.esc(txt.slice(0, 1200)) + '</div>' +
+          '<button class="btn block ghost" data-action="drive-clear-crash" type="button" style="margin-top:10px">امسح الرسالة دي</button>' +
+          '<button class="btn block ghost" data-action="close-sheet" type="button" style="margin-top:8px">قفل</button>');
+      }, 6000);
+    } catch (e) { }
     /* coming back from the system add-account screen: check again and carry on */
     try {
       document.addEventListener('visibilitychange', function () {
@@ -615,6 +658,9 @@ var Drive = (function () {
     connect: connect,
     adoptToken: adoptToken,
     addAccount: addAccount,
+    shouldPrompt: shouldPrompt,
+    markPrompted: markPrompted,
+    knownEmail: knownEmail,
     recheck: recheck,
     disconnect: disconnect,
     backupNow: function () { return backup('manual'); },
