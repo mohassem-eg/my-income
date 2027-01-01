@@ -1703,45 +1703,10 @@
      from the console, and says so plainly until it is there. */
   /* The update path for the personal build: one file in his own Drive, read with
      the sign-in he already has. It never offers the public build. */
-  function updateOfferSheet(res) {
-    var m = res && res.entry;
-    if (!m) return;
-    U.openSheet('فيه نسخة أحدث',
-      '<div class="notice">النسخة الجديدة ' + U.esc(String(m.version || '')) + ' (' + U.esc(String(m.versionCode || '')) + ') نزلت على الموقع.' +
-      (m.notes ? '<br><br>' + U.esc(String(m.notes)) : '') + '</div>' +
-      '<div class="tiny muted" style="margin-bottom:10px">نفس النسخة بتاعتك — التنزيل من نفس المكان اللي الكل بيحدّث منه.</div>' +
-      '<button class="btn primary block" data-action="do-update" type="button">نزّل وثبّت</button>' +
-      '<button class="btn ghost block" data-action="close-sheet" type="button">بعدين</button>');
-  }
-
-  function checkUpdate(interactive) {
-    if (!window.Update) return;
-    if (interactive) U.toast('بشوف فيه تحديث…');
-    Update.check({ interactive: !!interactive }).then(function (res) {
-      S.updateOffer = res && res.action === 'offer' ? res : null;
-      if (S.view === 'settings') render();
-      if (res && res.action === 'refuse' && interactive) {
-        U.toast('النسخة اللي على الموقع مش نسخة التطبيق دي، ومش هتتنزّل.', 'bad');
-        return;
-      }
-      if (res && res.action === 'offer' && interactive) updateOfferSheet(res);
-      if (res && res.action === 'none' && interactive) U.toast('إنت على آخر نسخة.', 'good');
-    });
-  }
-
-  function doUpdate() {
-    var res = S.updateOffer;
-    if (!res || !res.entry) return;
-    if (!(window.MIAndroid && window.MIAndroid.installApk)) {
-      U.toast('التنزيل والتثبيت من التطبيق نفسه بس.', 'bad');
-      return;
-    }
-    U.closeSheet();
-    U.toast('بنزّل النسخة…');
-    Update.download(res.entry).then(function (b64) {
-      window.MIAndroid.installApk(b64, 'my-income-' + String(res.entry.version || 'update') + '.apk');
-    }).catch(function () { U.toast('التنزيل مكمّلش. جرّب تاني.', 'bad'); });
-  }
+  /* There is deliberately no update path in the page. Android Play will carry
+     updates; until then a new build is installed by hand, and nothing inside the
+     app may download or install anything. The native install hook stays in the
+     APK, unused, and wiring it is a decision for later. */
 
   function keepPicks() {
     var sel = S.keepSel || {};
@@ -3093,11 +3058,9 @@
       case 'drive-restore-yes': restoreDriveBackup(); break;
       case 'print': window.print(); break;
       case 'save-phone-json': savePhoneJson(); break;
-      case 'check-update': checkUpdate(true); break;
       case 'export-pdf': exportPdf(); break;
       case 'export-word': exportWord(); break;
       case 'share-report': shareReport(); break;
-      case 'do-update': doUpdate(); break;
       case 'backup-download': backupDownload(); break;
       case 'backup-share': backupShare(); break;
       case 'restore-open': {
@@ -3334,7 +3297,6 @@
   /* ------------------------------------------------------------------ start */
   /* the automatic Drive copy rides on db.js writes; a failure there never
      touches a save, it only shows a quiet line in الإعدادات */
-  setTimeout(function () { if (window.Update) checkUpdate(false); }, 6000);
   if (window.Drive) {
     Drive.init({ backupPayload: backupPayload });
     /* Nothing opens Google on its own: no card over his data, no system screen
