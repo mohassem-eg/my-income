@@ -562,7 +562,9 @@ var Drive = (function () {
         }
         lines.push('اختيار الحساب: ' + (j.chooserLaunched === true ? 'اتفتح' : 'مافتحش'));
         if (j.versionName) lines.push('إصدار التطبيق: ' + U.esc(j.versionName) + ' (' + j.versionCode + ')');
-        if (j.loaderClassOk === false) lines.push('مكتبة androidx.loader: ناقصة في النسخة دي');
+        /* the old sign-in-hub path needed androidx.loader; the Drive flow no longer
+           uses it, so its absence is not something he should have to read about */
+        if (j.tokenRoute) lines.push('مسار التوكن: <bdi dir="ltr">' + U.esc(j.tokenRoute) + '</bdi>');
         try {
           if (window.MIAndroid && window.MIAndroid.driveLastIntent) {
             var li = String(window.MIAndroid.driveLastIntent() || '');
