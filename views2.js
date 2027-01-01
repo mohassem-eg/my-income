@@ -570,10 +570,11 @@
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>ضيف مبلغ</span></div>' +
       '<div class="src-add">' +
-      '<input id="srcAmt" class="src-amt" type="text" inputmode="decimal" dir="ltr" placeholder="المبلغ" aria-label="المبلغ">' +
+      '<input id="srcAmt" class="src-amt" type="text" inputmode="decimal" dir="ltr" placeholder="اكتب المبلغ" aria-label="المبلغ">' +
+      '<div class="src-add-row">' +
       '<input id="srcDate" class="src-date" type="date" value="' + dflt + '" min="' + minD + '" max="' + maxD + '" aria-label="التاريخ">' +
       '<button class="btn primary src-add-btn" data-action="src-add" type="button">ضيف</button>' +
-      '</div></div>' +
+      '</div></div></div>' +
 
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>أيام ' + C.monthName(mm) + '</span>' +

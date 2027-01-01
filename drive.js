@@ -161,13 +161,22 @@ var Drive = (function () {
   var UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
   var SNAPSHOT_NAME = 'my-income-backup.json';
 
+  /* A token refresh asks the native side for a token and NOTHING ELSE. It used to
+     call driveConnect, which is the account picker: the automatic copy fires on
+     every write, so typing a number in the app put the account list on screen.
+     Only the «اربط حساب جوجل» chip may open a screen. */
   function newToken() {
     return new Promise(function (resolve, reject) {
       var settled = false;
       pendingTokenResolve = function (tok) { if (!settled) { settled = true; resolve(tok); } };
-      try { nat('driveConnect', (window.MY_INCOME_CONFIG || {}).FIREBASE_GOOGLE_WEB_CLIENT_ID || '').then(function (r) {
-        if (!settled && (!r || !r.ok)) { settled = true; reject(new Error('drive_needs_grant')); }
-      }); } catch (e) { settled = true; reject(e); }
+      try {
+        if (!window.MIAndroid || !window.MIAndroid.driveToken) {
+          settled = true; reject(new Error('drive_needs_grant')); return;
+        }
+        nat('driveToken').then(function (r) {
+          if (!settled && (!r || !r.ok)) { settled = true; reject(new Error('drive_needs_grant')); }
+        });
+      } catch (e) { settled = true; reject(e); }
       setTimeout(function () { if (!settled) { settled = true; reject(new Error('token_timeout')); } }, 20000);
     });
   }

@@ -908,13 +908,17 @@ input.ml-amt{
 .sr-bar i{display:block;height:100%;border-radius:3px;opacity:.85}
 .sr-num{font-weight:900;font-size:17px;color:var(--yellow);flex:0 0 auto}
 .sr-num.empty{color:var(--muted);font-weight:700}
-.src-add{display:flex;gap:8px;align-items:stretch}
-.src-amt{flex:1 1 40%;min-width:0;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
-  background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:17px;font-weight:800;text-align:center}
-.src-date{flex:0 0 132px;padding:10px 8px;border-radius:11px;border:1px solid var(--line);
-  background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px}
+/* the amount gets its own line: at 360 width a number has to be readable, and
+   the row must not squeeze it into a sliver next to the date and the button */
+.src-add{display:flex;flex-direction:column;gap:8px}
+.src-amt{width:100%;box-sizing:border-box;padding:14px 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:24px !important;font-weight:900;
+  letter-spacing:.5px;text-align:center;font-variant-numeric:tabular-nums}
+.src-add-row{display:flex;gap:8px;align-items:stretch}
+.src-date{flex:1 1 auto;min-width:0;padding:11px 8px;border-radius:11px;border:1px solid var(--line);
+  background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px}
 .src-date::-webkit-calendar-picker-indicator{filter:invert(.8);opacity:.8}
-.src-add-btn{flex:0 0 auto;padding-inline:18px}
+.src-add-btn{flex:0 0 auto;padding-inline:26px;font-size:16px;font-weight:900;min-height:46px}
 .day-row{padding:12px 0;border-bottom:1px solid var(--line)}
 .day-row:last-child{border-bottom:0}
 .day-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
