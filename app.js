@@ -3444,7 +3444,14 @@
        home screen, and in الإعدادات. */
     try { if (Drive.markPrompted) Drive.markPrompted(); } catch (e) { }
     Drive.on(function () {
-      if (S.view === 'settings') render();
+      /* the state is shown on the home row and in الإعدادات, so the screen has to
+         follow it wherever he is — except while he is typing, where a re-render
+         would take the cursor away from him */
+      try {
+        var a = document.activeElement;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      } catch (e) { }
+      render();
     });
   }
   /* db-fb.js resolves this once the Firebase SDK is loaded; with Supabase there is

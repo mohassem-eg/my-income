@@ -59,7 +59,7 @@ var Drive = (function () {
     if (/^http-/.test(w)) return 'جوجل رد بـ ' + w + '. بياناتك على الموبايل زي ما هي.';
     if (w === 'needs-ui') return 'محتاج تدوس «اربط Google Drive» مرة تانية عشان جوجل ياخد موافقتك من جديد.';
     if (w === 'expired') return 'صلاحية الوصول لدرايف خلصت. دوس «اربط Google Drive» مرة تانية.';
-    if (w === 'cancelled') return '';
+    if (w === 'cancelled') return 'ماختارتش حساب، فمفيش ربط حصل. جرّب تاني واختار حسابك من الشاشة اللي هتفتح.';
     if (w === 'cancelled-12501') return 'قفلت اختيار الحساب قبل ما تختار. جرّب تاني واختار حسابك من الشاشة اللي هتفتح.';
     if (w === 'result-no-data') return 'اختيار الحساب رجع من غير بيانات. جرّب تاني.';
     if (w === 'result-error') return 'اختيار الحساب رجع بخطأ. جرّب تاني.';
@@ -93,6 +93,7 @@ var Drive = (function () {
       lastAt: state.lastAt || null,
       lastName: state.lastName || null,
       lastError: state.lastError || null,
+      linkedAt: state.linkedAt || null,
       lastSize: state.lastSize || null,
       needsTap: !!state.needsTap,
       email: state.googleEmail || null,
@@ -592,6 +593,22 @@ var Drive = (function () {
     } catch (e) { try { U.toast(msg, 'bad'); } catch (e2) { } }
   }
 
+  /* The link is a fact he must be able to see: the account and the time, on a
+     sheet that stays until he closes it. A toast would be gone before he looks. */
+  function linkedSheet(email, at) {
+    var U = (typeof window !== 'undefined' && window.UI) ? window.UI : null;
+    if (!U) return;
+    var when = '';
+    try { when = U.clock(new Date(at)); } catch (e) { when = ''; }
+    U.openSheet('تم الربط',
+      '<div class="notice good" style="line-height:1.9">' +
+      'حساب جوجل اتـربط: <bdi dir="ltr">' + U.esc(String(email || '')) + '</bdi>' +
+      (when ? '<div style="margin-top:6px">الوقت: ' + U.esc(when) + '</div>' : '') +
+      '<div style="margin-top:6px">من دلوقتي النسخة بتتحفظ على درايف بعد أي تعديل، والنسخ القديمة محفوظة عنده.</div>' +
+      '</div>' +
+      '<button class="btn block primary" data-action="close-sheet" type="button">تمام</button>');
+  }
+
   function connect() {
     /* In the Android app every Google call is native: Play services' own
        Authorization API builds the account sheet, and the token stays in Java.
@@ -614,14 +631,16 @@ var Drive = (function () {
           try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
           state.connected = true;
           state.googleEmail = r.email || state.googleEmail || null;
+          state.linkedAt = Date.now();
           state.lastError = null;
           state.needsTap = false;
           store(); emit();
+          linkedSheet(state.googleEmail, state.linkedAt);
           setTimeout(function () { backup('connect'); }, 2500);
           return { ok: true };
         }
         var why = (r && r.reason) || 'internal';
-        if (why === 'cancelled') { store(); emit(); return { ok: false, reason: why }; }
+        /* a cancelled picker is not a silent return: he is told nothing was linked */
         explain(reasonText(why), why);
         return { ok: false, reason: why };
       });
@@ -688,8 +707,11 @@ var Drive = (function () {
     return nat('driveConnect', webId2).then(function (r) {
       if (r && r.ok) {
         state.connected = true;
+        state.googleEmail = r.email || state.googleEmail || null;
+        state.linkedAt = Date.now();
         state.lastError = null;
         store(); emit();
+        linkedSheet(state.googleEmail, state.linkedAt);
         setTimeout(function () { backup('connect'); }, 2500);
       }
       return r;

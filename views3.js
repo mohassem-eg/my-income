@@ -563,11 +563,18 @@
     var driveSt = {};
     try { driveSt = (window.Drive && Drive.status) ? (Drive.status() || {}) : {}; } catch (e) { }
     var canConnect = !!(window.MIAndroid && window.MIAndroid.driveConnect) && !driveSt.connected;
+    /* one truth per line: linked means the chip is gone and the line says so */
+    var driveTxt = driveSt.connected
+      ? ('درايف مربوط' + (driveSt.linkedAt ? ' · ' + U.ago(driveSt.linkedAt) : '') +
+        (driveSt.lastAt ? ' · آخر نسخة ' + U.ago(driveSt.lastAt) : ''))
+      : 'درايف مش مربوط';
     var statusBar = '<div class="statusbar ' + (syncOk || S.localOnly ? 'ok' : 'warn') + '">' +
       '<span class="sb-dot"></span>' +
       '<span class="sb-txt">' + esc(who || 'مفيش حساب متصل') + '</span>' +
       '<span class="sb-sep">·</span>' +
       '<span class="sb-sync">' + esc(syncText) + '</span>' +
+      '<span class="sb-sep">·</span>' +
+      '<span class="sb-sync sb-drive' + (driveSt.connected ? ' on' : '') + '">' + esc(driveTxt) + '</span>' +
       (canConnect
         ? '<button class="sb-connect" data-action="drive-connect" type="button"' +
           (driveSt.busy || driveSt.connecting ? ' disabled' : '') + '>' +

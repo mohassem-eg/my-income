@@ -1005,6 +1005,7 @@ input.ml-amt{
 .sb-sep{opacity:.5}
 .sb-sync{color:var(--muted)}
 /* the deliberate way in: he taps this, nothing opens on its own */
+.sb-drive.on{color:#0B6B3E;font-weight:800}
 .sb-connect{margin-inline-start:auto;background:rgba(217,154,18,.12);border:1px solid rgba(217,154,18,.45);
   color:#8A5B00;font:inherit;font-weight:800;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer}
 

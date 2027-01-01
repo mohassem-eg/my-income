@@ -58,14 +58,14 @@ cd $OUT && $BT/zipalign -f 4 base.apk aligned.apk
 PASSFILE=/workspace/my-income-bundle/keystore-pass.txt
 KPASS=$(cat "$PASSFILE")
 $BT/apksigner sign --ks /workspace/my-income-bundle/my-income-upload.keystore --ks-key-alias my-income \
-  --ks-pass pass:"$KPASS" --key-pass pass:"$KPASS" --out /downloads/my-income-2.15.24-com.myidea.income.apk aligned.apk
-$BT/apksigner verify --print-certs /downloads/my-income-2.15.24-com.myidea.income.apk | head -4
+  --ks-pass pass:"$KPASS" --key-pass pass:"$KPASS" --out /downloads/my-income-2.15.25-com.myidea.income.apk aligned.apk
+$BT/apksigner verify --print-certs /downloads/my-income-2.15.25-com.myidea.income.apk | head -4
 
 # 5. refuse to ship a dex that is missing any class from the jars it was built
 #    against. The list is derived from the actual dependency set (libs/*.jar), not
 #    from a hand-kept list of names, so a class that d8 drops can never ship.
 CHK=$(mktemp -d)
-cd "$CHK" && unzip -qo /downloads/my-income-2.15.24-com.myidea.income.apk classes.dex
+cd "$CHK" && unzip -qo /downloads/my-income-2.15.25-com.myidea.income.apk classes.dex
 "$BT/dexdump" -f classes.dex 2>/dev/null | sed -n "s/.*Class descriptor  : 'L\(.*\);'/\1/p" | sort -u > have.txt
 : > want.txt
 for J in /workspace/libs/*.jar; do
@@ -94,6 +94,6 @@ if [ "$WEBF" -lt 35 ]; then
 fi
 OURS=$(grep -c "^com/myidea/income/" "$CHK/have.txt")
 echo "app check: MainActivity is in the dex, $OURS of our classes, $WEBF web files packed"
-$BT/aapt2 dump badging /downloads/my-income-2.15.24-com.myidea.income.apk 2>/dev/null | head -1
+$BT/aapt2 dump badging /downloads/my-income-2.15.25-com.myidea.income.apk 2>/dev/null | head -1
 rm -rf "$CHK"
-ls -l /downloads/my-income-2.15.24-com.myidea.income.apk
+ls -l /downloads/my-income-2.15.25-com.myidea.income.apk
