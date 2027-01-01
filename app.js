@@ -2328,7 +2328,8 @@
   function fmtPlain(n) { return C.formatEGP(n); }
 
   function deleteEntry(id) {
-    if (!online()) { U.toast('محتاج إنترنت عشان تحذف.', 'bad'); return; }
+    /* no internet guard: his data lives on the phone, and a delete that only
+       works online would leave him stuck with a wrong amount */
     DB.deleteEntry(id).then(function () {
       S.entries = S.entries.filter(function (e) { return String(e.id) !== String(id); });
       saveCache();

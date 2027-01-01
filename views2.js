@@ -544,24 +544,31 @@
       var sum = 0;
       list.forEach(function (e) { sum += C.num(e.amount) || 0; });
       var label = (+k.slice(8, 10)) + ' ' + C.monthName(mm) + (k === today ? ' · النهاردة' : '');
-      var single = list.length === 1 && !list[0].detail;
+      /* Every amount carries its own delete control, even when it is the only
+         one on that day: he looked for the × on a single entry and there was
+         none, because the chips only appeared from two entries up. */
+      var trash = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
       return '<div class="day-row">' +
         '<div class="day-head"><span class="day-date">' + label + '</span>' +
         '<b class="day-sum">' + fmt(C.round2(sum)) + '</b></div>' +
-        (single ? '' : '<div class="day-chips">' + list.map(function (e) {
+        '<div class="day-chips">' + list.map(function (e) {
           return '<span class="amt-chip">' + fmt(e.amount) +
             (e.detail ? '<i>' + esc(e.detail) + '</i>' : '') +
-            '<button type="button" data-action="del-entry" data-id="' + esc(e.id) + '" aria-label="امسح المبلغ">×</button></span>';
-        }).join('') + '</div>') + '</div>';
+            '<button class="chip-del" type="button" data-action="del-entry" data-id="' + esc(e.id) + '" aria-label="امسح ' + fmt(e.amount) + ' ج.م">' + trash + '</button></span>';
+        }).join('') + '</div></div>';
     }).join('');
 
     return '<section class="section fade-up">' +
       '<div class="hero-total">' +
       '<div class="ht-head"><span class="swatch" style="width:12px;height:12px;border-radius:4px;background:' + esc(s.color) + '"></span>' +
       esc(C.displayName(s.name)) + '<span class="ht-month">' + C.monthName(mm) + ' ' + my + '</span></div>' +
-      '<div class="ht-amt">' + fmt(monthTotal) + '</div>' +
+      '<div class="ht-amt">' + (monthTotal ? fmt(monthTotal) : '—') + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
-      '<div class="ht-sub">' + (share ? share + '٪ من دخل ' + C.monthName(mm) : 'إجمالي ' + C.monthName(mm)) + '</div>' +
+      '<div class="ht-sub">' + (monthTotal
+        ? (share ? share + '٪ من دخل ' + C.monthName(mm) : 'إجمالي ' + C.monthName(mm))
+        : 'مفيش مبالغ في ' + C.monthName(mm)) + '</div>' +
       '</div>' +
 
       '<div class="card" style="margin-top:12px">' +

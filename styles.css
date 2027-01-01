@@ -929,6 +929,12 @@ input.ml-amt{
   border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700}
 .amt-chip i{font-style:normal;color:var(--muted);font-size:11.5px;font-weight:600}
 .amt-chip button{background:none;border:0;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;padding:0 2px}
+/* the delete control has to be findable and tappable with a thumb at 360 */
+.amt-chip .chip-del{display:inline-flex;align-items:center;justify-content:center;
+  width:32px;height:32px;margin-inline-start:2px;border-radius:9px;color:#ff8f8f;
+  background:rgba(255,107,107,.10);border:1px solid rgba(255,107,107,.28)}
+.amt-chip .chip-del:active{background:rgba(255,107,107,.22)}
+.amt-chip .chip-del svg{display:block}
 .empty-day{color:var(--muted);font-size:13.5px;text-align:center;padding:14px 6px}
 .ht-month{margin-inline-start:auto;font-size:12px;font-weight:700;color:var(--muted)}
 .src-month{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:0 2px}
