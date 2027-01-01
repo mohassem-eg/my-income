@@ -52,7 +52,6 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   /* Supabase and fonts stay live */
   /* the build check must always reach the network, never the cache */
-  if (url.pathname.slice(-12) === '/version.json') return;
 
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(function (res) {

@@ -60,7 +60,7 @@
     authMode: 'in', authEmail: '', authError: '', authBusy: false,
     draft: null, draftErrors: {}, saving: false, saveError: '',
     exportScope: 'year', version: APP_VERSION,
-    zakat: { ready: true, years: [], payments: [] }, zakatYear: null, newVersion: null,
+    zakat: { ready: true, years: [], payments: [] }, zakatYear: null,
     expItems: { ready: true, items: [] }, expYear: null, expMonth: null,
     markDraft: null, keepSel: null, keepText: '',
     sheetYear: new Date().getFullYear(), sheetMonth: new Date().getMonth() + 1,
@@ -359,37 +359,10 @@
       '</div></section>';
   }
 
-  /* GitHub Pages sends the HTML with a ten minute max-age, so a plain reload can show
-     the build he already has. These two keep him on the current one. */
-  function hardReload() {
-    try {
-      var base = location.pathname || '/';
-      location.replace(base + '?v=' + Date.now() + (location.hash || ''));
-    } catch (e) { location.reload(true); }
-  }
-
-  function checkVersion() {
-    if (!window.fetch) return;
-    var urls = ['version.json', '../version.json'];
-    var i = 0;
-    function attempt() {
-      if (i >= urls.length) return;
-      fetch(urls[i++] + '?t=' + Date.now(), { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) {
-          if (j && j.version) {
-            if (String(j.version) !== APP_VERSION) {
-              S.newVersion = String(j.version);
-              renderBanners();
-            }
-            return;
-          }
-          attempt();
-        })
-        .catch(attempt);
-    }
-    attempt();
-  }
+  /* No update check lives in the app: no version file is fetched, no build is
+     compared, and nothing inside the app can download or install anything.
+     Updates arrive from Google Play once the app is there; until then a new
+     build is installed by hand. */
 
   function renderBanners() {
     var out = '';
@@ -425,11 +398,6 @@
         (S.errorText ? ': ' + U.esc(S.errorText) : '') +
         '. اللي شايفه بيانات آخر مزامنة ' + U.ago(S.loadedAt) + ' — مش محدّثة. بياناتك على السيرفر زي ما هي.' +
         '<button class="btn sm" data-action="refresh" type="button" style="margin-top:8px">جرّب تاني</button></div>';
-    }
-    if (S.newVersion) {
-      out += '<div class="banner warn" style="display:flex;align-items:center;gap:10px">' +
-        '<span style="flex:1">فيه تحديث جديد للتطبيق (' + U.esc(S.newVersion) + ').</span>' +
-        '<button class="btn sm" data-action="hard-reload" type="button" style="flex:0 0 auto">تحديث</button></div>';
     }
     banners.innerHTML = out;
   }
@@ -476,7 +444,6 @@
         String(CFG.SUPABASE_URL).indexOf('PASTE') !== 0 &&
         String(CFG.SUPABASE_ANON_KEY).indexOf('PASTE') !== 0);
     if (!configured) { S.status = 'setup'; render(); return; }
-    checkVersion();
     if (!DB.configure(BACKEND === 'firebase' ? CFG.FIREBASE : CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)) {
       S.status = 'setup'; render(); return;
     }
@@ -3295,9 +3262,8 @@
       case 'import-save': startImport(false); break;
       case 'import-save-confirmed': startImport(true); break;
       case 'import-clear': S.importText = ''; S.importPreview = null; render(); break;
-      case 'refresh': loadData(true, true); checkVersion(); break;
+      case 'refresh': loadData(true, true); break;
       case 'toggle-pass': togglePassword(d.target); break;
-      case 'hard-reload': hardReload(); break;
       case 'sign-out': signOut(); break;
       case 'close-sheet': U.closeSheet(); break;
       case 'restore-retry': {

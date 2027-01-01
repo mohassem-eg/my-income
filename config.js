@@ -35,7 +35,6 @@ window.MY_INCOME_CONFIG = {
      public feed below, not from anyone's Drive. */
   DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file',
   /* where the app looks for a newer build of its own variant */
-  UPDATE_FEED: 'feed.json',
   /* which build this is, so the app can tell whether Drive holds a newer one */
   BUILD_VARIANT: 'personal',
   BUILD_NUMBER: 17
