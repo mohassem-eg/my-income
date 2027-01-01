@@ -65,6 +65,23 @@
      Android device, so a mark can never show up as an empty box. Emoji need a
      colour font, and a missing one turns the whole row into tofu. */
   var MARK_SYMBOLS = ['★', '☆', '●', '▲', '◆', '✓', '♥', '✱', '✚'];
+  /* Each mark has its own colour, applied by CSS on the glyph itself. The glyph
+     stays a plain text character (so it renders on any device) and the colour
+     comes from the stylesheet, not from a colour emoji font. */
+  var MARK_CLASS = {
+    '★': 'm-star', '☆': 'm-star', '●': 'm-dot', '▲': 'm-up', '◆': 'm-diamond',
+    '✓': 'm-check', '♥': 'm-heart', '✱': 'm-star2', '✚': 'm-plus'
+  };
+  function markHtml(symbols) {
+    var list = symbols;
+    if (typeof list === 'string') list = String(list).split(/\s+/);
+    return (list || []).filter(function (x) { return String(x || '').trim() !== ''; }).map(function (sym) {
+      var v = String(sym);
+      var cls = MARK_CLASS[v] || 'm-other';
+      var esc = v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return '<span class="msym ' + cls + '">' + esc + '</span>';
+    }).join('');
+  }
 
   function pickColor(usedColors) {
     var used = {};
@@ -1190,6 +1207,8 @@
     PALETTE: PALETTE,
     paintSources: paintSources,
     MARK_SYMBOLS: MARK_SYMBOLS,
+    MARK_CLASS: MARK_CLASS,
+    markHtml: markHtml,
     pickColor: pickColor,
     parseAmount: parseAmount,
     round2: round2,

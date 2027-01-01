@@ -74,7 +74,7 @@
       return '<button type="button" class="mrow" style="--tint:' + tint + '" data-action="open-month" data-month="' + m.month + '">' +
         '<span class="mrow-ico">' + monthIcon() + '</span>' +
         '<span class="mrow-main"><b>' + C.monthName(m.month) + ' ' + S.year + '</b>' +
-        (syms ? '<span class="mrow-sym">' + esc(syms) + '</span>' : '') + '</span>' +
+        (syms ? '<span class="mrow-sym">' + C.markHtml(m.symbols) + '</span>' : '') + '</span>' +
         '<span class="mrow-amt' + (m.total === null ? ' empty' : '') + '">' +
         (m.total === null ? '—' : fmt(m.total)) + '</span>' +
         '<svg class="mrow-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>' +
@@ -211,7 +211,7 @@
     return '<section class="section">' +
       '<div class="row between" style="margin-bottom:10px">' +
       '<button class="icon-btn" data-action="nav" data-view="dash" type="button" aria-label="رجوع">' + chev('<path d="M9 6l6 6-6 6"/>') + '</button>' +
-      '<h1 style="font-size:19px">' + C.monthName(month) + ' ' + year + (syms ? ' <span style="font-size:15px">' + esc(syms) + '</span>' : '') + '</h1>' +
+      '<h1 style="font-size:19px">' + C.monthName(month) + ' ' + year + (syms ? ' <span style="font-size:15px">' + C.markHtml(mark.symbols) + '</span>' : '') + '</h1>' +
       '<button class="icon-btn" data-action="edit-marks" data-year="' + year + '" data-month="' + month + '" type="button" aria-label="تعديل">' +
       '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
       '</div>' +
@@ -237,7 +237,7 @@
       '<div class="notes-box">' +
       '<div class="nb-title">ملاحظات الشهر</div>' +
       '<div class="nb-body">' + (mark && mark.note ? esc(mark.note) : '<span class="muted">مفيش ملاحظة.</span>') +
-      (syms ? '<div class="nb-syms">' + esc(syms) + '</div>' : '') + '</div>' +
+      (syms ? '<div class="nb-syms">' + C.markHtml(mark.symbols) + '</div>' : '') + '</div>' +
       '</div>' +
 
       '<div class="row" style="gap:10px;margin-top:12px">' +
@@ -297,7 +297,7 @@
     }).filter(function (r) { return r.total > 0; }).sort(function (a, b) { return b.total - a.total; });
     var monthCard = '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>حسب المصدر في ' + C.monthName(S.monthView.month) + ' ' + S.monthView.year +
-      (symsOf(S, S.monthView.year, S.monthView.month) ? ' <span class="mrow-sym">' + esc(symsOf(S, S.monthView.year, S.monthView.month)) + '</span>' : '') + '</span>' +
+      (symsOf(S, S.monthView.year, S.monthView.month) ? ' <span class="mrow-sym">' + C.markHtml(symsOf(S, S.monthView.year, S.monthView.month).split(' ')) + '</span>' : '') + '</span>' +
       '<span class="tiny muted">' + (ms.income ? fmt(ms.income) : '—') + ' ج.م</span></div>' +
       (mRows.length ? mRows.map(function (r) {
         return '<div class="src-row">' +
@@ -534,12 +534,12 @@
     var zakatKnown = ((z.years || []).length + (z.entries || []).length + (z.payments || []).length) > 0;
     var tiles = [
       { view: 'home', cls: 't-green', label: 'الدخل', value: incKnown ? fmt(st.income) : '—',
-        sub: C.monthName(S.monthView.month) + (symsOf(S, S.monthView.year, S.monthView.month) ? ' ' + symsOf(S, S.monthView.year, S.monthView.month) : ''),
+        sub: C.monthName(S.monthView.month) + (symsOf(S, S.monthView.year, S.monthView.month) ? ' ' + C.markHtml(symsOf(S, S.monthView.year, S.monthView.month).split(' ')) : ''),
         icon: '<path d="M12 3v18M17 6.5C17 4.6 14.8 3.5 12 3.5S7 4.6 7 6.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>' },
       { view: 'zakat', cls: 't-purple', label: 'الزكاة', value: zakatKnown ? fmt(zs.remaining) : '—', sub: zakatKnown ? 'فاضل' : 'مفيش بيانات',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/>' },
       { view: 'expenses', cls: 't-pink', label: 'مصاريفي', value: expKnown ? fmt(ex.total) : '—',
-        sub: C.monthName(S.monthView.month) + (symsOf(S, S.monthView.year, S.monthView.month) ? ' ' + symsOf(S, S.monthView.year, S.monthView.month) : ''),
+        sub: C.monthName(S.monthView.month) + (symsOf(S, S.monthView.year, S.monthView.month) ? ' ' + C.markHtml(symsOf(S, S.monthView.year, S.monthView.month).split(' ')) : ''),
         icon: '<path d="M4 5h13a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2V5z"/><path d="M4 17h15"/>' },
       { view: 'sources', cls: 't-blue', label: 'مصادر الدخل', value: String((S.sources || []).length), sub: 'مصدر',
         icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/>' },
@@ -924,7 +924,7 @@
 
       '<div class="hero-total">' +
       '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>اللي حوشته في ' + C.monthName(month) +
-      (symsOf(S, year, month) ? ' <span class="mrow-sym">' + esc(symsOf(S, year, month)) + '</span>' : '') + '</div>' +
+      (symsOf(S, year, month) ? ' <span class="mrow-sym">' + C.markHtml(symsOf(S, year, month).split(' ')) + '</span>' : '') + '</div>' +
       '<div class="ht-amt" id="exSavedBig">' + (savedMonth === null ? '<span class="muted" style="font-size:20px">—</span>' : fmt(savedMonth)) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
       '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
@@ -956,7 +956,7 @@
 
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>' + C.monthName(month) + ' ' + year +
-      (symsOf(S, year, month) ? ' <span class="mrow-sym">' + esc(symsOf(S, year, month)) + '</span>' : '') + '</span></div>' +
+      (symsOf(S, year, month) ? ' <span class="mrow-sym">' + C.markHtml(symsOf(S, year, month).split(' ')) + '</span>' : '') + '</span></div>' +
       '<div class="kv"><span>دخل الشهر</span><span>' + (monthIncome.income === null ? 'لا توجد بيانات' : fmt(monthIncome.income) + ' ج.م') + '</span></div>' +
       '<div class="kv"><span>مصاريف أساسية</span><span>' + (board.basic.has ? fmt(board.basic.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
       '<div class="kv"><span>مصاريف أخرى</span><span>' + (board.other.has ? fmt(board.other.total) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +

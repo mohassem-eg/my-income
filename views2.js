@@ -210,7 +210,7 @@
       '<div class="sl-month">' +
       '<button data-action="src-step" data-dir="-1" type="button" aria-label="الشهر السابق">‹</button>' +
       '<span class="lbl">' + calSvg + ' ' + C.monthName(mm) + ' ' + my +
-      (V.symsOf ? (V.symsOf(S, my, mm) ? ' <span class="mrow-sym">' + esc(V.symsOf(S, my, mm)) + '</span>' : '') : '') +
+      (V.symsOf ? (V.symsOf(S, my, mm) ? ' <span class="mrow-sym">' + C.markHtml(V.symsOf(S, my, mm).split(' ')) + '</span>' : '') : '') +
       ' ▾</span>' +
       '<button data-action="src-step" data-dir="1" type="button" aria-label="الشهر التالي">›</button>' +
       '</div>' +
@@ -500,7 +500,7 @@
       '<div class="field"><label>الرموز</label>' +
       '<div class="chips" style="flex-wrap:wrap" id="markPicker">' +
       C.MARK_SYMBOLS.map(function (sym) {
-        return '<button type="button" class="chip ' + (picked.indexOf(sym) !== -1 ? 'on' : '') + '" data-action="toggle-symbol" data-symbol="' + esc(sym) + '">' + sym + '</button>';
+        return '<button type="button" class="chip ' + (picked.indexOf(sym) !== -1 ? 'on' : '') + '" data-action="toggle-symbol" data-symbol="' + esc(sym) + '">' + C.markHtml([sym]) + '</button>';
       }).join('') +
       '</div>' +
       '<span class="hint">تقدر تختار أكتر من رمز للشهر الواحد.</span></div>' +
@@ -530,7 +530,7 @@
       '<div class="divider"></div>' +
       '<div class="section-title"><span>شهور عليها علامات</span></div>' +
       (marked.length ? marked.map(function (m) {
-        return '<div class="kv"><span>' + C.monthName(+m.month) + ' ' + m.year + ' ' + esc((m.symbols || []).join(' ')) + '</span>' +
+        return '<div class="kv"><span>' + C.monthName(+m.month) + ' ' + m.year + ' ' + C.markHtml(m.symbols || []) + '</span>' +
           '<button class="btn sm ghost" data-action="edit-marks" data-year="' + m.year + '" data-month="' + m.month + '" type="button">تعديل</button></div>';
       }).join('') : '<div class="small muted">لسه مفيش شهور عليها علامات.</div>');
   }
