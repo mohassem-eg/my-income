@@ -806,13 +806,22 @@
     var left = Math.round((total - sum.paid) * 100) / 100;
     var over = left < 0 ? -left : 0;
     if (left < 0) left = 0;
-    var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = U.fmt(v); };
+    /* no data is not zero: with no base, no rate and no payment every figure
+       stays a dash, exactly as the first render shows it */
+    var anyData = !!(base || rate || sum.paid || sum.carryIn);
+    var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = anyData ? U.fmt(v) : '—'; };
     set('zkDue', due); set('zkPaid', sum.paid); set('zkLeft', left); set('zkTotal2', total);
+    var leftCarryEl = document.getElementById('zkLeftCarry');
+    if (leftCarryEl) leftCarryEl.textContent = anyData ? (U.fmt(Math.max(0, (sum.carryIn || 0) - Math.min(sum.paid, sum.carryIn || 0))) + ' ج.م') : '—';
+    var leftDueEl = document.getElementById('zkLeftDue');
+    if (leftDueEl) leftDueEl.textContent = anyData ? (U.fmt(Math.max(0, due - Math.max(0, sum.paid - Math.min(sum.paid, sum.carryIn || 0)))) + ' ج.م') : '—';
     var line = document.getElementById('zkLeftLine');
-    if (line) line.textContent = over > 0
-      ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — زيادة ' + U.fmt(over) + ' ج.م'
-      : (left > 0 ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — فاضل ' + U.fmt(left)
-        : 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — تمام، مفيش باقي');
+    if (line) line.textContent = sum.paid > 0
+      ? (over > 0
+        ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — زيادة ' + U.fmt(over) + ' ج.م'
+        : (left > 0 ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — فاضل ' + U.fmt(left)
+          : 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — تمام، مفيش باقي'))
+      : 'لسه مفيش دفعات متسجلة';
   }
 
   /* ------------------------------------------------------------------ expenses tab */

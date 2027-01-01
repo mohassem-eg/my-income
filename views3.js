@@ -972,7 +972,10 @@
     };
     var hasPrev = sum.carryIn > 0;
     var zkAfter = {};
-    var money = function (v) { return fmt(v) + ' ج.م'; };
+    /* no data is not zero: until he enters a base, a rate or a payment, every
+       figure on this screen is a dash, not a row of zeros. */
+    var anyData = !!(sum.base || sum.rate || sum.paid || sum.carryIn);
+    var money = function (v) { return anyData ? (fmt(v) + ' ج.م') : '—'; };
 
     return '<section class="section fade-up">' +
       printBar('الزكاة', String(year)) +
@@ -993,7 +996,7 @@
 
       '<div class="hero-total" style="margin-top:12px">' +
       '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>فاضل زكاة ' + year + '</div>' +
-      '<div class="ht-amt" id="zkLeft">' + fmt(sum.remaining) + '</div>' +
+      '<div class="ht-amt" id="zkLeft">' + (anyData ? fmt(sum.remaining) : '—') + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
       /* every figure says what it is: this year's zakat, the remainder carried
          from last year, the total asked, what he paid, and what is left */
@@ -1012,8 +1015,10 @@
       '<div class="zk-line total"><span>الإجمالي المطلوب</span><b id="zkTotal2">' + money(sum.total) + '</b></div>' +
       '<div class="zk-line"><span>اتدفع</span><b id="zkPaid">' + money(sum.paid) + '</b></div>' +
       '</div>' +
-      '<div class="ht-sub zk-owed" id="zkLeftLine">دفعت ' + fmt(sum.paid) + ' من ' + fmt(sum.total) +
-      ' — فاضل ' + fmt(sum.remaining) + '</div>' +
+      '<div class="ht-sub zk-owed" id="zkLeftLine">' +
+      (sum.paid > 0
+        ? ('دفعت ' + fmt(sum.paid) + ' من ' + fmt(sum.total) + ' — فاضل ' + fmt(sum.remaining))
+        : 'لسه مفيش دفعات متسجلة') + '</div>' +
       '</div>' +
 
       (z.entriesReady === false ? '<div class="notice" style="margin-top:12px">الدفعات بالتفصيل (أكتر من دفعة في الشهر) محتاجة كود صغير في قاعدة البيانات: شغّل <b>zakat-entries.sql</b> مرة واحدة، وبعدها هتظهر هنا.</div>' : '') +

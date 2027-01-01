@@ -227,7 +227,7 @@ h3{font-size:15px}
 }
 .btn:active{transform:scale(.98)}
 .btn.primary{background:linear-gradient(180deg,var(--yellow-2),var(--yellow));color:#17130A;border-color:transparent;box-shadow:0 6px 18px rgba(255,201,74,.22)}
-.btn.danger{background:var(--red-dim);border-color:rgba(255,95,109,.4);color:#FFC2C7}
+.btn.danger{background:var(--red-dim);border-color:rgba(217,83,79,.42);color:#B02A25}
 .btn.ghost{background:transparent}
 .btn.block{width:100%}
 .btn.sm{padding:8px 12px;min-height:38px;font-size:12.5px;border-radius:11px}
@@ -624,10 +624,10 @@ input.ml-amt{
 .ex-sum b .cur{font-size:12px;font-weight:800;color:var(--ink-2)}
 .ex-sum b.empty{font-size:13px;font-weight:700;color:#5E5E68}
 .ex-pin,.ex-unpin{flex:0 0 auto;border-radius:10px;padding:6px 9px;font:inherit;font-size:11px;font-weight:800;
-  background:rgba(15,40,80,.08);border:1px solid rgba(15,40,80,.08);color:#AEB6C0;cursor:pointer}
+  background:rgba(15,40,80,.06);border:1px solid rgba(15,40,80,.12);color:#5A7089;cursor:pointer}
 .ex-unpin{padding:2px 7px;border-radius:8px;font-size:10px}
 .ml-amt:focus{border-bottom:1px solid var(--yellow) !important;border-radius:0 !important}
-.ml-amt::placeholder{color:#5E5E68;font-weight:700}
+.ml-amt::placeholder{color:#8496AB;font-weight:700}
 .ml-table{margin-top:10px;border:1px dashed var(--line-2);border-radius:14px;padding:6px 12px}
 .ml-table .ml-line{margin-top:7px}
 .ml-table .ml-lbl{font-size:14px;color:var(--ink-2)}
@@ -989,8 +989,8 @@ input.ml-amt{
 .zk-lines{margin-top:14px;border-top:1px solid rgba(15,40,80,.10);padding-top:10px}
 .zk-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px}
 .zk-line span{color:var(--muted)}
-.zk-line b{font-weight:800;color:var(--text)}
-.zk-line.total b{color:#fff}
+.zk-line b{font-weight:800;color:var(--ink)}
+.zk-line.total b{color:var(--ink)}
 .ht-sub.zk-owed{color:var(--green);font-weight:800;margin-top:8px}
 
 /* account and sync state, one line at the top of the home screen */
