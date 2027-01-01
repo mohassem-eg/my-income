@@ -154,48 +154,69 @@
       var trashSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
         'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
-      return '<div class="src-card2" data-action="src-open" data-id="' + esc(s.id) + '" role="button" tabindex="0">' +
-        '<span class="sc2-edge" style="background:' + esc(s.color) + '"></span>' +
-        '<span class="sc2-head">' +
-        '<span class="sc2-ico" style="color:' + esc(s.color) + '">' + (V.srcIcon ? V.srcIcon(s.name) : '') + '</span>' +
-        '<span class="sc2-name">' + esc(C.displayName(s.name)) + '</span></span>' +
-        '<span class="sc2-amt' + (monthTotal ? '' : ' empty') + '">' + (monthTotal ? fmt(monthTotal) : '—') + '</span>' +
-        '<span class="sc2-sub">' + C.monthName(mm) + '</span>' +
-        '<span class="sc2-foot">' +
-        '<span class="sc2-chip">تفاصيل (' + mineMonth.length + ')</span>' +
-        '<span class="sc2-acts">' +
-        '<span class="sc2-pen" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>' +
-        '<button class="sc2-del" data-action="del-source" data-id="' + esc(s.id) + '" type="button" aria-label="حذف المصدر">' + trashSvg + '</button>' +
-        '</span></span>' +
+      /* his design: a white card, the source's colour as a right edge, an
+         illustrated icon in its own tile, the month's figure in green, and the
+         chip / pencil / trash along the bottom. The trash he asked for stays,
+         small and quiet, next to the pencil. */
+      var trashSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+      var penSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+      var listSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>';
+      return '<div class="sl-card" data-action="src-open" data-id="' + esc(s.id) + '" role="button" tabindex="0" style="--edge:' + esc(s.color) + '">' +
+        '<span class="sl-body">' +
+        '<span class="sl-name">' + esc(C.displayName(s.name)) + '</span>' +
+        '<span class="sl-amt' + (monthTotal ? '' : ' empty') + '"><b>' + (monthTotal ? fmt(monthTotal) : '—') +
+        '</b><small>جنيه</small></span>' +
+        '<span class="sl-sub">' + C.monthName(mm) + '</span>' +
+        '<span class="sl-foot">' +
+        '<button class="sl-chip" type="button" data-action="src-open" data-id="' + esc(s.id) + '">' + listSvg + ' تفاصيل (' + mineMonth.length + ')</button>' +
+        '<span class="sl-acts">' +
+        '<button class="sl-pen" type="button" data-action="src-open" data-id="' + esc(s.id) + '" aria-label="تعديل المصدر">' + penSvg + '</button>' +
+        '<button class="sl-del" type="button" data-action="del-source" data-id="' + esc(s.id) + '" aria-label="حذف المصدر">' + trashSvg + '</button>' +
+        '</span></span></span>' +
+        '<span class="sl-ico" style="background:' + esc(s.color) + '1f;border:1px solid ' + esc(s.color) + '55;color:' + esc(s.color) + '">' +
+        (V.srcIcon ? V.srcIcon(s.name) : '') + '</span>' +
         '</div>';
     }).join('');
 
     var years = C.yearOptions(S.entries, my);
-    return '<section class="section fade-up">' +
-      V.printBar('مصادر الدخل', C.monthName(mm) + ' ' + my) +
-      '<div class="src-hero">' +
-      '<div class="sh-l">' +
-      '<div class="sh-lbl">إجمالي الدخل الشهري</div>' +
-      '<div class="sh-amt">' + (monthIncome ? fmt(monthIncome) : '—') + ' <span>ج.م</span></div>' +
+    var bagSvg = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+      'stroke-linecap="round" stroke-linejoin="round"><path d="M9 8.5 12 3l3 5.5"/>' +
+      '<path d="M6.2 8.5h11.6l1.6 8.4a2 2 0 0 1-2 2.4H6.6a2 2 0 0 1-2-2.4z"/><path d="M12 12v4"/></svg>';
+    var calSvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+      'stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+    var printSvg = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+      'stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v7H7z"/></svg>';
+    var coinsSvg = '<svg viewBox="0 0 72 56" width="86" height="66" fill="none">' +
+      '<ellipse cx="20" cy="40" rx="13" ry="5" fill="#f0a83c" opacity=".9"/>' +
+      '<ellipse cx="20" cy="35" rx="13" ry="5" fill="#ffd166"/>' +
+      '<ellipse cx="20" cy="30" rx="13" ry="5" fill="#f7b733"/>' +
+      '<ellipse cx="20" cy="25" rx="13" ry="5" fill="#ffd166"/>' +
+      '<ellipse cx="42" cy="45" rx="13" ry="5" fill="#f0a83c" opacity=".9"/>' +
+      '<ellipse cx="42" cy="40" rx="13" ry="5" fill="#ffd166"/>' +
+      '<ellipse cx="42" cy="35" rx="13" ry="5" fill="#f7b733"/>' +
+      '<ellipse cx="42" cy="30" rx="13" ry="5" fill="#ffd166"/>' +
+      '<ellipse cx="42" cy="25" rx="13" ry="5" fill="#f7b733"/>' +
+      '<ellipse cx="42" cy="20" rx="13" ry="5" fill="#ffe08a"/>' +
+      '</svg>';
+    return '<section class="section fade-up src-light">' +
+      '<div class="sl-head"><span class="sl-title">' + bagSvg + ' مصادر الدخل</span>' +
+      '<button class="sl-print" data-action="print" type="button">طباعة / PDF ' + printSvg + '</button></div>' +
+      '<div class="sl-month">' +
+      '<button data-action="src-step" data-dir="-1" type="button" aria-label="الشهر السابق">‹</button>' +
+      '<span class="lbl">' + calSvg + ' ' + C.monthName(mm) + ' ' + my + ' ▾</span>' +
+      '<button data-action="src-step" data-dir="1" type="button" aria-label="الشهر التالي">›</button>' +
       '</div>' +
-      '<div class="sh-coins">' +
-      '<svg viewBox="0 0 64 48" width="72" height="54" fill="none">' +
-      '<ellipse cx="20" cy="34" rx="14" ry="5" fill="#f5c451" opacity=".85"/>' +
-      '<ellipse cx="20" cy="30" rx="14" ry="5" fill="#ffd97a"/>' +
-      '<ellipse cx="20" cy="26" rx="14" ry="5" fill="#f5c451"/>' +
-      '<ellipse cx="40" cy="40" rx="14" ry="5" fill="#f5c451" opacity=".85"/>' +
-      '<ellipse cx="40" cy="36" rx="14" ry="5" fill="#ffd97a"/>' +
-      '<ellipse cx="40" cy="32" rx="14" ry="5" fill="#f5c451"/>' +
-      '</svg></div>' +
-      '</div>' +
-      '<div class="src-monthbar">' +
-      '<button class="smb-btn" data-action="src-step" data-dir="-1" type="button" aria-label="الشهر السابق">‹</button>' +
-      '<span class="smb-lbl">' + C.monthName(mm) + ' ' + my + '</span>' +
-      '<button class="smb-btn" data-action="src-step" data-dir="1" type="button" aria-label="الشهر التالي">›</button>' +
-      '</div>' +
-      '<div class="src-grid2">' + rows + '</div>' +
-      '<button class="btn primary block add-src" data-action="focus-new-source" type="button">+ إضافة مصدر دخول</button>' +
-      '<div class="notice" style="margin-top:12px">المصادر الستة الأساسية أسماؤها ثابتة زي ما اتفقنا. أي مصدر تضيفه إنت تقدر تغيّر اسمه ولونه أو تمسحه.</div>' +
+      '<div class="sl-total"><span class="sl-total-l"><span class="sl-total-lbl">إجمالي الدخل الشهري</span>' +
+      '<b>' + (monthIncome ? fmt(monthIncome) : '—') + ' <small>جنيه</small></b></span>' +
+      '<span class="sl-total-art">' + coinsSvg + '</span></div>' +
+      '<div class="sl-grid">' + rows + '</div>' +
+      '<button class="sl-add" data-action="focus-new-source" type="button">+ إضافة مصدر دخول</button>' +
       '</section>' +
       '<section class="section fade-up d1">' +
       '<div class="section-title"><span>مصدر جديد</span></div>' +

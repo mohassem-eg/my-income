@@ -146,12 +146,14 @@
   }
 
   var SRC_ICON = {
-    'Side Clinic': '<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v4a4 4 0 0 0 4 4h1.2"/><circle cx="17.6" cy="19.4" r="2.4"/>',
-    'Operations': '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.6 20 19M8.2 16.4 20 5"/>',
-    'Eman': '<rect x="4.5" y="3" width="15" height="18" rx="2.2"/><path d="M9 7.5h2M13 7.5h2M9 11.5h2M13 11.5h2M9 15.5h2M13 15.5h2"/>',
-    'Pharmacy': '<rect x="2.6" y="8.4" width="18.8" height="7.2" rx="3.6" transform="rotate(-45 12 12)"/><path d="M8.6 8.6l6.8 6.8"/>',
-    'Government Salary': '<path d="M3 9.2 12 4l9 5.2"/><path d="M5.5 9.6v8M10 9.6v8M14 9.6v8M18.5 9.6v8"/><path d="M3 20h18"/>',
-    'Rent': '<path d="M3.4 11 12 4.2 20.6 11"/><path d="M6.2 10.2V20h11.6v-9.8"/><path d="M10.4 20v-5h3.2v5"/>'
+    /* one drawing per source, the way he drew them: a stethoscope, a theatre lamp,
+       a pharmacy shop, the government building with its flag, a house with a sign */
+    'Side Clinic': '<path d="M6.5 3v5.5a3.5 3.5 0 0 0 7 0V3"/><path d="M10 12v3.5A4.5 4.5 0 0 0 14.5 20h.5"/><circle cx="17.5" cy="19.6" r="2.2"/>',
+    'Operations': '<path d="M4.5 9.5a7.5 7.5 0 0 1 15 0z"/><path d="M12 9.5v4.5"/><path d="M9 14h6"/><path d="M8.5 20h7"/><path d="M12 14v6"/>',
+    'Eman': '<rect x="4.5" y="3.5" width="15" height="17" rx="2.2"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M9 16h2M13 16h2"/>',
+    'Pharmacy': '<path d="M4 9.6 5.3 5h13.4L20 9.6"/><path d="M4 9.6h16"/><path d="M6 9.6V20h12V9.6"/><path d="M12 11.6v4.2M9.9 13.7h4.2"/>',
+    'Government Salary': '<path d="M3.4 9.4 12 4.4l8.6 5"/><path d="M6 9.8V20M18 9.8V20"/><path d="M9.4 20v-4.6h5.2V20"/><path d="M12 4.4V1.9"/><path d="M12 1.9h3.6l-1.1 1.4 1.1 1.4H12"/><path d="M3 20h18"/>',
+    'Rent': '<path d="M3.4 11 12 4.2 20.6 11"/><path d="M6.2 10.2V20h11.6v-9.8"/><rect x="8.4" y="12.2" width="7.2" height="4.6" rx="1"/><path d="M9.6 14.5h4.8"/>'
   };
 
   function srcIcon(name) {
@@ -1108,6 +1110,34 @@
   }
 
   V.shareData = shareData;
+
+  /* ============================================== the five-tab bar
+     The bar he drew: home, expenses, income, reports, and one sheet for the rest.
+     It is navigation only; nothing here writes or reads his data. */
+  function tabbar(S) {
+    var v = S.view || 'landing';
+    var items = [
+      { view: 'landing', label: 'الرئيسية', icon: '<path d="M3 11 12 4l9 7"/><path d="M6 10v10h12V10"/>' },
+      { view: 'expenses', label: 'المصروفات', icon: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.2"/>' },
+      { view: 'sources', label: 'الدخل', icon: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/><path d="M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>' },
+      { view: 'reports', label: 'التقارير', icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
+      { view: 'more', label: 'المزيد', icon: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>' }
+    ];
+    var aliases = { home: 'landing', dash: 'landing', month: 'landing', source: 'sources', sheet: 'sources',
+      months: 'sources', notes: 'more', zakat: 'more', share: 'more', settings: 'more', export: 'more',
+      import: 'more', entry: 'landing', drive: 'more' };
+    var current = aliases[v] || v;
+    return '<nav class="tabbar" aria-label="تنقل">' + items.map(function (it) {
+      var on = it.view === current;
+      return '<button class="tb-item' + (on ? ' on' : '') + '" type="button" ' +
+        (it.view === 'more' ? 'data-action="more-menu"' : 'data-action="nav" data-view="' + it.view + '"') +
+        ' aria-current="' + (on ? 'page' : 'false') + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" ' +
+        'stroke-linejoin="round">' + it.icon + '</svg>' +
+        '<span>' + it.label + '</span></button>';
+    }).join('') + '</nav>';
+  }
+  V.tabbar = tabbar;
 
   V.monthSheet = monthSheet;
   V.amountInput = amountInput;

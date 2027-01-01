@@ -253,6 +253,7 @@
           case 'drive': html = V.settings(S); break;
           default: html = V.home(S);
         }
+        html += V.tabbar(S);
         if (INNER[S.view]) {
           html = '<div class="backbar"><button class="btn ghost sm" data-action="back" type="button">' +
             '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" ' +
@@ -2965,6 +2966,13 @@
       case 'pin-line': pinLine(d.source, d.label); break;
       case 'backup-export': backupExport(); break;
       case 'backup-export-local': backupExportLocal(); break;
+      case 'more-menu':
+        U.openSheet('المزيد',
+          '<button class="btn block ghost" data-action="nav" data-view="zakat" type="button">الزكاة</button>' +
+          '<button class="btn block ghost" data-action="nav" data-view="notes" type="button">ملاحظاتي</button>' +
+          '<button class="btn block ghost" data-action="nav" data-view="share" type="button">المشاركة وتصدير البيانات</button>' +
+          '<button class="btn block ghost" data-action="nav" data-view="settings" type="button">الإعدادات</button>');
+        break;
       case 'drive-connect':
         try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
         /* every answer comes from Drive.connect: the sheet it leaves behind says

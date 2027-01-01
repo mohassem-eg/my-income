@@ -38,7 +38,7 @@
 
   /* What the app shows for a source. The stored name stays as it is, so the
      import block and every saved row keep matching. */
-  var DISPLAY_NAMES = { 'Eman': 'إيمان' };
+  var DISPLAY_NAMES = { 'Eman': 'إيمان', 'Government Salary': 'الراتب الحكومي', 'Rent': 'الإيجارات' };
 
   function displayName(name) {
     return DISPLAY_NAMES[name] || name;
