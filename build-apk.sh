@@ -40,8 +40,15 @@ $BT/aapt2 compile --dir res -o $OUT/res.zip
 $BT/aapt2 link -o $OUT/base.apk -I $JAR --manifest AndroidManifest.xml -A assets --java $OUT/gen --min-sdk-version 24 --target-sdk-version 34 $OUT/res.zip
 
 # 3. code
+# A Java error used to be swallowed by a pipe, and the build went on to package a
+# dex with no app classes at all: the phone then opened and closed at once.
+# The compile now stops the build.
 $JH/bin/javac -encoding UTF-8 -source 17 -target 17 -classpath "$JAR:$LIBS" -d $OUT/classes \
-  src/com/myidea/income/MainActivity.java $OUT/gen/com/myidea/income/R.java 2>&1 | grep -v "^Note:" || true
+  src/com/myidea/income/MainActivity.java $OUT/gen/com/myidea/income/R.java > $OUT/javac.log 2>&1 || {
+    grep -v "^Note:" $OUT/javac.log | head -20
+    echo "BUILD FAILED: MainActivity.java did not compile"
+    exit 1
+  }
 find $OUT/classes -name '*.class' > $OUT/classes.txt
 $BT/d8 --lib $JAR --min-api 24 --output $OUT/dex $(cat $OUT/classes.txt) /workspace/libs/*.jar
 
@@ -53,6 +60,40 @@ cd $OUT && $BT/zipalign -f 4 base.apk aligned.apk
 PASSFILE=/workspace/my-income-bundle/keystore-pass.txt
 KPASS=$(cat "$PASSFILE")
 $BT/apksigner sign --ks /workspace/my-income-bundle/my-income-upload.keystore --ks-key-alias my-income \
-  --ks-pass pass:"$KPASS" --key-pass pass:"$KPASS" --out /downloads/my-income-2.15.0-com.myidea.income.apk aligned.apk
-$BT/apksigner verify --print-certs /downloads/my-income-2.15.0-com.myidea.income.apk | head -4
-ls -l /downloads/my-income-2.15.0-com.myidea.income.apk
+  --ks-pass pass:"$KPASS" --key-pass pass:"$KPASS" --out /downloads/my-income-2.15.10-com.myidea.income.apk aligned.apk
+$BT/apksigner verify --print-certs /downloads/my-income-2.15.10-com.myidea.income.apk | head -4
+
+# 5. refuse to ship a dex that is missing any class from the jars it was built
+#    against. The list is derived from the actual dependency set (libs/*.jar), not
+#    from a hand-kept list of names, so a class that d8 drops can never ship.
+CHK=$(mktemp -d)
+cd "$CHK" && unzip -qo /downloads/my-income-2.15.10-com.myidea.income.apk classes.dex
+"$BT/dexdump" -f classes.dex 2>/dev/null | sed -n "s/.*Class descriptor  : 'L\(.*\);'/\1/p" | sort -u > have.txt
+: > want.txt
+for J in /workspace/libs/*.jar; do
+  unzip -Z1 "$J" 2>/dev/null | grep '\.class$' | sed 's/\.class$//' >> want.txt
+done
+sort -u want.txt -o want.txt
+MISSING=$(comm -23 want.txt have.txt | grep -v '^META-INF' | head -20)
+WANTN=$(wc -l < want.txt)
+HAVEN=$(wc -l < have.txt)
+if [ -n "$MISSING" ]; then
+  echo "DEX CHECK FAILED — $WANTN jar classes, $HAVEN in the dex. Missing (first 20):"
+  echo "$MISSING" | sed 's/^/  /'
+  exit 1
+fi
+echo "dex check: all $WANTN classes from the dependency jars are in the packaged dex ($HAVEN total)"
+# the dependency check above says nothing about our own classes: assert the
+# launcher activity itself is inside the packaged dex.
+if ! grep -q "^com/myidea/income/MainActivity$" "$CHK/have.txt"; then
+  echo "BUILD FAILED: MainActivity is not in the packaged dex - this APK would open and close at once"
+  exit 1
+fi
+WEBF=$(find $PRJ/assets/www -type f | wc -l)
+if [ "$WEBF" -lt 35 ]; then
+  echo "BUILD FAILED: only $WEBF web files were packed"
+  exit 1
+fi
+echo "app check: MainActivity is in the dex, $WEBF web files packed"
+rm -rf "$CHK"
+ls -l /downloads/my-income-2.15.10-com.myidea.income.apk
