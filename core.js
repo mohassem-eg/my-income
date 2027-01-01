@@ -64,25 +64,78 @@
   /* Plain glyphs, not emoji: these come from the normal text font on every
      Android device, so a mark can never show up as an empty box. Emoji need a
      colour font, and a missing one turns the whole row into tofu. */
-  var MARK_SYMBOLS = ['★', '☆', '●', '▲', '◆', '✓', '♥', '✱', '✚'];
-  /* Each mark has its own colour, applied by CSS on the glyph itself. The glyph
-     stays a plain text character (so it renders on any device) and the colour
-     comes from the stylesheet, not from a colour emoji font. */
-  var MARK_CLASS = {
-    '★': 'm-star', '☆': 'm-star', '●': 'm-dot', '▲': 'm-up', '◆': 'm-diamond',
-    '✓': 'm-check', '♥': 'm-heart', '✱': 'm-star2', '✚': 'm-plus'
+  /* Month marks are stored as ids, not characters: "fire", "moon", "star".
+     Each one is drawn as a small inline SVG in its own colour, so the shape he
+     asked for appears on every device with no colour-emoji font involved. Old
+     marks saved as characters or emoji keep working through MARK_LEGACY. */
+  var MARK_SYMBOLS = ['fire', 'heart', 'sun', 'moon', 'star', 'star2', 'diamond', 'check', 'dot', 'tri', 'asterisk', 'plus'];
+  var MARK_COLOR = {
+    fire: '#E8590C', heart: '#DC2626', sun: '#E8A400', moon: '#6366F1',
+    star: '#D99A12', star2: '#D99A12', diamond: '#4F46E5', check: '#0B7A46',
+    dot: '#2563EB', tri: '#0F9D58', asterisk: '#B45309', plus: '#0E7490'
   };
-  function markHtml(symbols) {
+  /* what a mark saved before this change looks like, mapped onto an id */
+  var MARK_LEGACY = {
+    '★': 'star', '⭐': 'star', '🌟': 'star', '✦': 'star', '☆': 'star2',
+    '◆': 'diamond', '♦️': 'diamond', '♦': 'diamond',
+    '✓': 'check', '✔': 'check', '✔️': 'check',
+    '●': 'dot', '▲': 'tri', '✱': 'asterisk', '✚': 'plus',
+    '♥': 'heart', '❤️': 'heart', '❤': 'heart',
+    '🔥': 'fire', '☀️': 'sun', '☀': 'sun', '🌻': 'sun', '🍊': 'sun',
+    '🌙': 'moon', '🌛': 'moon', '🌜': 'moon', '💥': 'fire'
+  };
+  function markId(sym) {
+    var v = String(sym == null ? '' : sym).trim();
+    if (!v) return '';
+    if (MARK_COLOR[v]) return v;
+    return MARK_LEGACY[v] || '';
+  }
+  /* the shape itself, filled with its own colour */
+  var MARK_PATHS = {
+    fire: '<path d="M12 2c.6 3.2-1.2 4.6-2.6 6.1C8 9.7 6.5 11.4 6.5 14a5.5 5.5 0 0 0 11 0c0-2.2-1-3.7-2.1-5-.4 1-1 1.6-1.7 1.9.5-3.3-.6-6.4-1.7-8.9z" fill="CUR"/>',
+    heart: '<path d="M12 20.3 4.9 13a4.6 4.6 0 0 1 6.5-6.5l.6.6.6-.6A4.6 4.6 0 0 1 19.1 13z" fill="CUR"/>',
+    sun: '<circle cx="12" cy="12" r="4.2" fill="CUR"/><g stroke="CUR" stroke-width="1.9" stroke-linecap="round"><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/></g>',
+    moon: '<path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.1A7 7 0 0 1 15.6 3.2z" fill="CUR"/>',
+    star: '<path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" fill="CUR"/>',
+    star2: '<path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" fill="none" stroke="CUR" stroke-width="1.8" stroke-linejoin="round"/>',
+    diamond: '<path d="M12 2.4 21.6 12 12 21.6 2.4 12z" fill="CUR"/>',
+    check: '<path d="m4.5 12.6 4.9 4.9 10-10.4" fill="none" stroke="CUR" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    dot: '<circle cx="12" cy="12" r="6.4" fill="CUR"/>',
+    tri: '<path d="M12 3.4 21.2 19.6H2.8z" fill="CUR"/>',
+    asterisk: '<g stroke="CUR" stroke-width="2.2" stroke-linecap="round"><path d="M12 3.2v17.6M4.4 7.6l15.2 8.8M19.6 7.6 4.4 16.4"/></g>',
+    plus: '<g stroke="CUR" stroke-width="2.4" stroke-linecap="round"><path d="M12 4.4v15.2M4.4 12h15.2"/></g>'
+  };
+  function markSvg(id, size) {
+    var key = markId(id);
+    if (!key) return '';
+    var col = MARK_COLOR[key] || '#0B2141';
+    var body = String(MARK_PATHS[key] || '').split('CUR').join(col);
+    return '<svg viewBox="0 0 24 24" width="' + (size || 18) + '" height="' + (size || 18) +
+      '" aria-hidden="true" focusable="false" style="display:block">' + body + '</svg>';
+  }
+  /* ids or old characters in, coloured icons out; the same mark is never drawn twice */
+  function markHtml(symbols, size) {
     var list = symbols;
     if (typeof list === 'string') list = String(list).split(/\s+/);
-    return (list || []).filter(function (x) { return String(x || '').trim() !== ''; }).map(function (sym) {
-      var v = String(sym);
-      var cls = MARK_CLASS[v] || 'm-other';
-      var esc = v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return '<span class="msym ' + cls + '">' + esc + '</span>';
+    var seen = {};
+    return (list || []).map(markId).filter(function (id) {
+      if (!id || seen[id]) return false;
+      seen[id] = true;
+      return true;
+    }).map(function (id) {
+      return '<span class="msym m-' + id + '">' + markSvg(id, size) + '</span>';
     }).join('');
   }
-
+  function markIds(symbols) {
+    var list = symbols;
+    if (typeof list === 'string') list = String(list).split(/\s+/);
+    var out = [];
+    (list || []).forEach(function (x) {
+      var id = markId(x);
+      if (id && out.indexOf(id) === -1) out.push(id);
+    });
+    return out;
+  }
   function pickColor(usedColors) {
     var used = {};
     (usedColors || []).forEach(function (c) { used[String(c).toLowerCase()] = true; });
@@ -810,8 +863,8 @@
   function normalizeSymbols(list) {
     var out = [];
     (list || []).forEach(function (s) {
-      var v = String(s || '').trim();
-      if (v && out.indexOf(v) === -1 && out.length < 12) out.push(v);
+      var id = markId(s);
+      if (id && out.indexOf(id) === -1 && out.length < 12) out.push(id);
     });
     return out;
   }
@@ -1207,7 +1260,11 @@
     PALETTE: PALETTE,
     paintSources: paintSources,
     MARK_SYMBOLS: MARK_SYMBOLS,
-    MARK_CLASS: MARK_CLASS,
+    MARK_COLOR: MARK_COLOR,
+    MARK_LEGACY: MARK_LEGACY,
+    markId: markId,
+    markIds: markIds,
+    markSvg: markSvg,
     markHtml: markHtml,
     pickColor: pickColor,
     parseAmount: parseAmount,

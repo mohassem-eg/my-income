@@ -1076,7 +1076,10 @@ input.ml-amt{
 .kv-arrow{font-style:normal;color:var(--muted);font-weight:900;margin-inline-start:6px}
 .kv.tap.orphan{color:#8A5B00}
 /* ---------- month marks: a plain glyph, coloured by the stylesheet ---------- */
-.msym{font-weight:900;line-height:1;display:inline-block}
+.msym{display:inline-flex;align-items:center;justify-content:center;line-height:0;vertical-align:-2px}
+.msym svg{display:block}
+.mark-chip{padding:8px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.mark-chip.on{background:rgba(217,154,18,.18);border-color:rgba(217,154,18,.55)}
 .msym.m-star{color:#D99A12}
 .msym.m-star2{color:#B45309}
 .msym.m-dot{color:#2563EB}
@@ -1086,10 +1089,7 @@ input.ml-amt{
 .msym.m-heart{color:#DC2626}
 .msym.m-plus{color:#0E7490}
 .msym.m-other{color:var(--ink)}
-.chip .msym{font-size:17px}
-/* on the gold selected chip the glyph goes navy so it stays readable; the
-   colour comes back the moment it is deselected */
-.chip.on .msym{color:#0B2141}
+.chip .msym{line-height:0}
 .kv.tap.orphan span{color:#8A5B00}
 .drill-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
   padding:10px 12px;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:#fff;

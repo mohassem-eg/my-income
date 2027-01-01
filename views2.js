@@ -499,8 +499,10 @@
       (suggest ? '<div class="notice warn">دخل الشهر ده أعلى من متوسط شهورك في ' + year + '. تحب تحطله علامة؟ (اقتراح بس — مش هيتحفظ غير لما توافق)</div>' : '') +
       '<div class="field"><label>الرموز</label>' +
       '<div class="chips" style="flex-wrap:wrap" id="markPicker">' +
-      C.MARK_SYMBOLS.map(function (sym) {
-        return '<button type="button" class="chip ' + (picked.indexOf(sym) !== -1 ? 'on' : '') + '" data-action="toggle-symbol" data-symbol="' + esc(sym) + '">' + C.markHtml([sym]) + '</button>';
+      C.MARK_SYMBOLS.map(function (id) {
+        var on = C.markIds(picked).indexOf(id) !== -1;
+        return '<button type="button" class="chip mark-chip' + (on ? ' on' : '') + '" data-action="toggle-symbol" data-symbol="' + esc(id) + '" aria-label="' + esc(id) + '">' +
+          C.markSvg(id, 20) + '</button>';
       }).join('') +
       '</div>' +
       '<span class="hint">تقدر تختار أكتر من رمز للشهر الواحد.</span></div>' +

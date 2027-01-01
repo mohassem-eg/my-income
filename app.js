@@ -2765,7 +2765,7 @@
       U.openSheet('العلامات اتحفظت',
         '<div class="notice good" style="line-height:1.9">' +
         'الشهر: <b>' + U.esc(C.monthName(+month)) + ' ' + U.esc(String(+year)) + '</b>' +
-        '<div style="margin-top:6px">الرموز: ' + (symbols.length ? U.esc(symbols.join(' ')) : 'مفيش') + '</div>' +
+        '<div style="margin-top:6px">الرموز: ' + (symbols.length ? C.markHtml(symbols, 18) : 'مفيش') + '</div>' +
         (note ? '<div style="margin-top:6px">الملاحظة: ' + U.esc(note) + '</div>' : '') +
         '<div style="margin-top:6px">هتلاقيها جنب اسم الشهر في قايمة الشهور وفي تاب الدخل.</div>' +
         '</div>' +
