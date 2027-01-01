@@ -791,11 +791,12 @@
     var over = left < 0 ? -left : 0;
     if (left < 0) left = 0;
     var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = U.fmt(v); };
-    set('zkDue', due); set('zkPaid', sum.paid); set('zkLeft', left);
+    set('zkDue', due); set('zkPaid', sum.paid); set('zkLeft', left); set('zkTotal2', total);
     var line = document.getElementById('zkLeftLine');
     if (line) line.textContent = over > 0
-      ? 'دفعت أكتر من المستحق بـ ' + U.fmt(over) + ' ج.م'
-      : (left > 0 ? 'فاضل ' + U.fmt(left) + ' ج.م لسه ما اتصرفوش' : 'تمام، مفيش باقي على السنة دي');
+      ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — زيادة ' + U.fmt(over) + ' ج.م'
+      : (left > 0 ? 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — فاضل ' + U.fmt(left)
+        : 'دفعت ' + U.fmt(sum.paid) + ' من ' + U.fmt(total) + ' — تمام، مفيش باقي');
   }
 
   /* ------------------------------------------------------------------ expenses tab */
@@ -2060,7 +2061,12 @@
       /* the same name twice is never what he wants: three Side Clinic cards was
          three rows with the same name. This runs once a session, after the data
          is in, and moves every row onto the copy that carries the rows. */
-      if (!S._merged) { S._merged = true; setTimeout(function () { mergeDuplicateSources().catch(function () {}); }, 600); }
+      if (!S._merging && duplicateGroups().length) {
+        S._merging = true;
+        setTimeout(function () {
+          mergeDuplicateSources().catch(function () {}).then(function () { S._merging = false; });
+        }, 800);
+      }
       return ensureDefaults();
     }).catch(function (err) {
       S.errorText = DB.describe(err);
@@ -2075,9 +2081,11 @@
 
   /* An account created before the schema ran has no default sources yet. */
   function ensureDefaults() {
-    var have = S.sources.map(function (s) { return s.name; });
-    var missing = C.DEFAULT_SOURCES.filter(function (d) { return have.indexOf(d.name) === -1; });
-    if (!missing.length || !online()) return Promise.resolve();
+    /* The six are made once, on an empty store, and never again: putting back any
+       missing name is what let two loads create the same default twice. */
+    if ((S.sources || []).length > 0 || !online()) return Promise.resolve();
+    var have = [];
+    var missing = C.DEFAULT_SOURCES.slice();
     /* Two loads can land at once (the app reloads itself when the service worker
        takes over). Supabase refuses the second set with a unique index; Firestore
        has no such rule, so the server is asked again before anything is written. */
@@ -2114,46 +2122,72 @@
     }, Promise.resolve()).then(function () { return loadData(true); }).then(function () { return extra.length; });
   }
 
-  /* One source name, one card. Keep the copy that carries rows, move the rows of
-     the others onto it, then remove them — and never remove a row with data. */
-  function mergeDuplicateSources() {
-    if (!online()) return Promise.resolve(0);
+  /* One name, one card. Every row of every duplicate moves onto the copy that
+     carries the rows, then the duplicate is removed, so no amount is ever lost.
+     It runs by itself after a load while duplicates exist, and from الإعدادات. */
+  function sourceKey(name) {
+    return String(name || '')
+      .replace(/[\u200e\u200f\u061c\u00a0]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function duplicateGroups() {
     var groups = {};
     (S.sources || []).forEach(function (s) {
-      var k = String(s.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      var k = sourceKey(s.name);
       (groups[k] = groups[k] || []).push(s);
     });
-    var countFor = function (s) {
-      var n = 0;
-      (S.entries || []).forEach(function (e) { if (String(e.source_id) === String(s.id)) n++; });
-      return n;
-    };
-    var plans = [];
-    Object.keys(groups).forEach(function (k) {
-      var list = groups[k];
-      if (list.length < 2) return;
-      list.sort(function (a, b) { return countFor(b) - countFor(a); });
-      plans.push({ keeper: list[0], others: list.slice(1) });
+    var out = [];
+    Object.keys(groups).forEach(function (k) { if (groups[k].length > 1) out.push(groups[k]); });
+    return out;
+  }
+
+  function rowsFor(sourceId) {
+    var n = 0;
+    (S.entries || []).forEach(function (e) { if (String(e.source_id) === String(sourceId)) n++; });
+    (S.details || []).forEach(function (d) { if (String(d.source_id) === String(sourceId)) n++; });
+    return n;
+  }
+
+  function mergeDuplicateSources(manual) {
+    var groups = duplicateGroups();
+    if (!groups.length) {
+      if (manual) U.toast('مفيش مصادر مكررة — كل اسم عنده كارت واحد', 'good');
+      return Promise.resolve({ merged: 0, moved: 0, failed: 0 });
+    }
+    var plans = groups.map(function (list) {
+      var sorted = list.slice().sort(function (a, b) { return rowsFor(b.id) - rowsFor(a.id); });
+      return { keeper: sorted[0], others: sorted.slice(1) };
     });
-    if (!plans.length) return Promise.resolve(0);
-    var chain = Promise.resolve(), moved = 0;
+    var chain = Promise.resolve();
+    var moved = 0, removed = 0, failed = 0;
     plans.forEach(function (p) {
       p.others.forEach(function (dup) {
         (S.entries || []).forEach(function (e) {
           if (String(e.source_id) !== String(dup.id)) return;
           moved++;
           chain = chain.then(function () {
-            return DB.updateEntry(e.id, { source_id: p.keeper.id }).catch(function () {});
+            return DB.updateEntry(e.id, { source_id: p.keeper.id }).catch(function () { failed++; });
           });
         });
         (S.details || []).forEach(function (d) {
           if (String(d.source_id) !== String(dup.id)) return;
           chain = chain.then(function () { return DB.deleteDetail(d.id).catch(function () {}); });
         });
-        chain = chain.then(function () { return DB.deleteSource(dup.id).catch(function () {}); });
+        removed++;
+        chain = chain.then(function () { return DB.deleteSource(dup.id).catch(function () { failed++; }); });
       });
     });
-    return chain.then(function () { return loadData(true); }).then(function () { return moved; });
+    if (manual) U.toast('بيدمج المصادر…');
+    return chain.then(function () { return loadData(true); }).then(function () {
+      if (manual) {
+        if (failed) U.toast('اتدمج ' + (removed - failed) + ' من ' + removed + '، وفيه ' + failed + ' ما اتمسحوش', 'bad');
+        else U.toast('اتدمج ' + removed + ' مصدر مكرر، واتنقل ' + moved + ' مبلغ — مفيش رقم ضاع', 'good');
+      }
+      return { merged: removed - failed, moved: moved, failed: failed };
+    });
   }
 
   /* Show or hide the password he is typing. It never submits the form and never
@@ -2365,12 +2399,51 @@
     var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
     if (!s) return;
     if (s.is_default) { U.toast('المصادر الستة الأساسية مش بتتمسح.', 'bad'); return; }
-    var used = S.entries.filter(function (e) { return String(e.source_id) === String(id); }).length;
-    if (used) { U.toast('فيه ' + used + ' سجل على المصدر ده — انقلهم الأول أو غيّر اسمه.', 'bad'); return; }
-    U.openSheet('حذف مصدر',
-      '<div class="notice">هتحذف «' + U.esc(s.name) + '». مش هيأثر على أي سجل.</div>' +
-      '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
-      '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+    var mine = S.entries.filter(function (e) { return String(e.source_id) === String(id); });
+    var others = C.sortSources(S.sources).filter(function (x) { return String(x.id) !== String(id); });
+    if (!mine.length) {
+      U.openSheet('حذف مصدر',
+        '<div class="notice">هتحذف «' + U.esc(s.name) + '». مفيش أي مبلغ عليه، فمش هيأثر على أي سجل.</div>' +
+        '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
+        '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
+      return;
+    }
+    /* it carries amounts: say how many and how much, and give him a way to keep
+       them by moving them somewhere else first */
+    var total = 0;
+    mine.forEach(function (e) { total += C.num(e.amount) || 0; });
+    U.openSheet('حذف مصدر عليه مبالغ',
+      '<div class="notice">«' + U.esc(s.name) + '» عليه <b>' + mine.length + '</b> مبلغ بإجمالي <b>' +
+      fmt(C.round2(total)) + ' ج.م</b>. لو مسحت المصدر، المبالغ دي هتتمسح معاه.</div>' +
+      (others.length
+        ? '<div class="field" style="margin-top:10px"><label for="moveTo">انقلهم لمصدر تاني الأول</label>' +
+          '<select id="moveTo" data-input="move-to">' + others.map(function (o) {
+            return '<option value="' + esc(o.id) + '">' + esc(C.displayName(o.name)) + '</option>';
+          }).join('') + '</select></div>' +
+          '<button class="btn primary block" data-action="move-source-rows" data-id="' + esc(id) + '" type="button">انقل المبالغ وبعدين امسح المصدر</button>'
+        : '') +
+      '<button class="btn danger block" data-action="confirm-del-source" data-id="' + esc(id) + '" type="button" style="margin-top:10px">امسح المصدر ومبالغه (' + mine.length + ')</button>' +
+      '<button class="btn ghost block" data-action="close-sheet" type="button" style="margin-top:8px">إلغاء</button>');
+  }
+
+  /* Move every amount of one source to another, then remove the empty source. */
+  function moveSourceRows(fromId, toId) {
+    var rows = (S.entries || []).filter(function (e) { return String(e.source_id) === String(fromId); });
+    if (!rows.length) return Promise.resolve(0);
+    var chain = Promise.resolve(), failed = 0;
+    rows.forEach(function (e) {
+      chain = chain.then(function () {
+        return DB.updateEntry(e.id, { source_id: toId }).catch(function () { failed++; });
+      });
+    });
+    return chain.then(function () {
+      if (failed) throw new Error('move_failed');
+      return DB.deleteSource(fromId);
+    }).then(function () { return loadData(true); }).then(function () {
+      U.closeSheet();
+      U.toast('اتنقل ' + (rows.length - failed) + ' مبلغ، واتمسح المصدر', 'good');
+      return rows.length;
+    });
   }
 
   function detailsSheet(id) {
@@ -2782,6 +2855,30 @@
       }
       case 'rename-source': renameSource(d.id); break;
       case 'color-source': colorSource(d.id); break;
+      case 'merge-sources': mergeDuplicateSources(true); break;
+      case 'src-step': {
+        var m2 = (+S.sheetMonth || S.monthView.month) + (+d.dir);
+        var y2 = +S.sheetYear || S.monthView.year;
+        if (m2 < 1) { m2 = 12; y2 -= 1; }
+        if (m2 > 12) { m2 = 1; y2 += 1; }
+        S.sheetMonth = m2; S.sheetYear = y2;
+        S.monthView = { year: y2, month: m2 };
+        S.sheetBoxes = {}; S.extraBoxes = {}; S.sheetDates = {};
+        render();
+        break;
+      }
+      case 'focus-new-source': {
+        var nameEl = document.getElementById('srcName');
+        if (nameEl) { nameEl.scrollIntoView({ block: 'center' }); nameEl.focus(); }
+        break;
+      }
+      case 'move-source-rows': {
+        var sel = document.getElementById('moveTo');
+        var to = sel ? sel.value : '';
+        if (!to) { U.toast('اختار المصدر اللي هتنقل عليه', 'bad'); break; }
+        moveSourceRows(d.id, to).catch(function () { U.toast('النقل مش كامل — جرّب تاني', 'bad'); });
+        break;
+      }
       case 'del-source': deleteSource(d.id); break;
       case 'edit-details': detailsSheet(d.id); break;
       case 'add-detail': {

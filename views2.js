@@ -98,7 +98,10 @@
     var my = +S.sheetYear || S.monthView.year;
     var mm = +S.sheetMonth || S.monthView.month;
     var sheet = C.applyPins(C.buildSheet(S.sources, S.entries, my, mm), V.pinTemplates(S, my, mm));
-    var monthIncome = sheet.subtotal || 0;
+    /* the month's income is the sheet's subtotal plus anything the sheet shows as
+       an extra (a split source whose amount carries no detail), so the header and
+       the cards can never disagree */
+    var monthIncome = C.round2((sheet.subtotal || 0) + (sheet.extrasTotal || 0));
     var pctOf = function (part, whole) { return whole ? Math.round((part / whole) * 100) : 0; };
     var blockFor = {};
     (sheet.blocks || []).forEach(function (b) { blockFor[String(b.source.id)] = b; });
@@ -117,7 +120,16 @@
       var count = S.entries.filter(function (e) { return String(e.source_id) === String(s.id); }).length;
       var total = st.bySource[String(s.id)] || 0;
       var block = blockFor[String(s.id)];
-      var monthTotal = block ? block.total : 0;
+      /* straight from the entries, not from the sheet block: a split source whose
+         amounts carry no detail lands in the sheet's extras, and reading the block
+         alone showed «—» on a card that really had money in it */
+      var mineMonth = (S.entries || []).filter(function (e) {
+        var d = C.dateOf(e) || '';
+        return String(e.source_id) === String(s.id) && d.slice(0, 4) === String(my) && +d.slice(5, 7) === mm;
+      });
+      var monthTotal = 0;
+      mineMonth.forEach(function (e) { monthTotal += C.num(e.amount) || 0; });
+      monthTotal = C.round2(monthTotal);
       var pins = (S.pins && S.pins[String(s.id)]) || {};
       var entryBlock = block ? '<div class="ml-table src-entry">' +
         block.lines.map(function (l) {
@@ -136,36 +148,45 @@
       /* One row per source, and nothing else on it: the name, the month's figure
          and how much of the month it is. The amounts themselves are typed inside
          the source's own screen, so there is nothing to save on this one. */
-      var share = (monthTotal && monthIncome) ? Math.max(3, Math.round((monthTotal / monthIncome) * 100)) : 0;
-      return '<button class="src-row" data-action="src-open" data-id="' + esc(s.id) + '" type="button">' +
-        '<span class="sr-dot" style="background:' + esc(s.color) + '"></span>' +
-        '<span class="sr-main">' +
-        '<span class="sr-name">' + esc(C.displayName(s.name)) + '</span>' +
-        (share ? '<span class="sr-bar"><i style="width:' + share + '%;background:' + esc(s.color) + '"></i></span>' : '') +
+      return '<button class="src-card2" data-action="src-open" data-id="' + esc(s.id) + '" type="button">' +
+        '<span class="sc2-edge" style="background:' + esc(s.color) + '"></span>' +
+        '<span class="sc2-head">' +
+        '<span class="sc2-ico" style="color:' + esc(s.color) + '">' + (V.srcIcon ? V.srcIcon(s.name) : '') + '</span>' +
+        '<span class="sc2-name">' + esc(C.displayName(s.name)) + '</span></span>' +
+        '<span class="sc2-amt' + (monthTotal ? '' : ' empty') + '">' + (monthTotal ? fmt(monthTotal) : '—') + '</span>' +
+        '<span class="sc2-sub">' + C.monthName(mm) + '</span>' +
+        '<span class="sc2-foot">' +
+        '<span class="sc2-chip">تفاصيل (' + mineMonth.length + ')</span>' +
+        '<span class="sc2-pen" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>' +
         '</span>' +
-        '<span class="sr-num' + (monthTotal ? '' : ' empty') + '">' + (monthTotal ? fmt(monthTotal) : '—') + '</span>' +
         '</button>';
     }).join('');
 
     var years = C.yearOptions(S.entries, my);
     return '<section class="section fade-up">' +
       V.printBar('مصادر الدخل', C.monthName(mm) + ' ' + my) +
-      '<div class="src-head">' +
-      '<div class="src-head-top"><span class="tiny muted">إجمالي دخل ' + C.monthName(mm) + ' ' + my + '</span>' +
-      '<b class="src-head-sum">' + (monthIncome ? fmt(monthIncome) : '—') + ' <span>ج.م</span></b></div>' +
-      '<div class="src-head-sub">' + S.sources.length + ' مصادر · دوس على أي مصدر تكتب فيه مبالغه</div>' +
+      '<div class="src-hero">' +
+      '<div class="sh-l">' +
+      '<div class="sh-lbl">إجمالي الدخل الشهري</div>' +
+      '<div class="sh-amt">' + (monthIncome ? fmt(monthIncome) : '—') + ' <span>ج.م</span></div>' +
       '</div>' +
-      '<div class="src-month">' +
-      '<span class="tiny muted">بتسجّل في شهر</span>' +
-      '<div class="row" style="gap:8px;flex:1">' +
-      '<select data-input="src-month" style="flex:1">' +
-      C.MONTHS_AR.map(function (n, i) {
-        return '<option value="' + (i + 1) + '"' + ((i + 1) === mm ? ' selected' : '') + '>' + n + '</option>';
-      }).join('') + '</select>' +
-      '<select data-input="src-year" style="flex:1">' +
-      years.map(function (y) { return '<option value="' + y + '"' + (y === my ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
-      '</select></div></div>' +
-      '<div class="src-list">' + rows + '</div>' +
+      '<div class="sh-coins">' +
+      '<svg viewBox="0 0 64 48" width="72" height="54" fill="none">' +
+      '<ellipse cx="20" cy="34" rx="14" ry="5" fill="#f5c451" opacity=".85"/>' +
+      '<ellipse cx="20" cy="30" rx="14" ry="5" fill="#ffd97a"/>' +
+      '<ellipse cx="20" cy="26" rx="14" ry="5" fill="#f5c451"/>' +
+      '<ellipse cx="40" cy="40" rx="14" ry="5" fill="#f5c451" opacity=".85"/>' +
+      '<ellipse cx="40" cy="36" rx="14" ry="5" fill="#ffd97a"/>' +
+      '<ellipse cx="40" cy="32" rx="14" ry="5" fill="#f5c451"/>' +
+      '</svg></div>' +
+      '</div>' +
+      '<div class="src-monthbar">' +
+      '<button class="smb-btn" data-action="src-step" data-dir="-1" type="button" aria-label="الشهر السابق">‹</button>' +
+      '<span class="smb-lbl">' + C.monthName(mm) + ' ' + my + '</span>' +
+      '<button class="smb-btn" data-action="src-step" data-dir="1" type="button" aria-label="الشهر التالي">›</button>' +
+      '</div>' +
+      '<div class="src-grid2">' + rows + '</div>' +
+      '<button class="btn primary block add-src" data-action="focus-new-source" type="button">+ إضافة مصدر دخول</button>' +
       '<div class="notice" style="margin-top:12px">المصادر الستة الأساسية أسماؤها ثابتة زي ما اتفقنا. أي مصدر تضيفه إنت تقدر تغيّر اسمه ولونه أو تمسحه.</div>' +
       '</section>' +
       '<section class="section fade-up d1">' +
@@ -366,7 +387,9 @@
       '<section class="section fade-up d2">' +
       '<div class="card">' +
       '<div class="section-title"><span>التطبيق</span></div>' +
-      '<button class="btn block ghost" data-action="check-update" type="button">تحقق من وجود تحديث</button>' +
+      '<button class="btn block ghost" data-action="merge-sources" type="button">دمج المصادر المكررة</button>' +
+      '<div class="tiny muted" style="margin-top:6px">لو نفس المصدر ظهر أكتر من مرة، الزرار ده بيجمعهم في كارت واحد وبينقل كل مبالغهم — مش بيمسح رقم.</div>' +
+      '<button class="btn block ghost" data-action="check-update" type="button" style="margin-top:10px">تحقق من وجود تحديث</button>' +
       (S.updateOffer && S.updateOffer.entry
         ? '<div class="notice" style="margin-top:8px">فيه نسخة أحدث (' + esc(String(S.updateOffer.entry.version || '')) + ') على الموقع.<br><button class="btn primary block" data-action="do-update" type="button" style="margin-top:8px">نزّل وثبّت</button></div>'
         : '<div class="tiny muted" style="margin-top:6px">التحديث بيتنزّل من نفس المكان اللي كل نسخة بتحدّث منه، وبيتثبّت بمثبّت أندرويد.</div>') +
@@ -558,6 +581,8 @@
       (dayRows || '<div class="empty-day">لسه مفيش مبالغ في ' + C.monthName(mm) + '. اكتب أول مبلغ فوق.</div>') +
       '</div>' +
 
+      (s.is_default ? '' :
+        '<button class="btn ghost block" data-action="del-source" data-id="' + esc(s.id) + '" type="button" style="margin-top:14px">حذف المصدر</button>') +
       (mine.length > dayKeys.length ? '<div class="tiny muted" style="margin-top:10px;text-align:center">فيه مبالغ لـ ' + esc(C.displayName(s.name)) +
         ' في شهور تانية — كلها محفوظة وبتظهر في شهرها.</div>' : '') +
       '</section>';

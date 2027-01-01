@@ -921,7 +921,16 @@
     var year = +S.zakatYear || C.zakatYears(z.years, z.payments, z.entries)[0] || new Date().getFullYear();
     var sum = C.zakatSummary(z.years, z.payments, year,
       z.entriesReady === false ? null : (z.entries || []));
+    /* a payment goes to the oldest debt first: the remainder of last year until it
+       is cleared, then this year. Nothing is allocated twice. */
+    var paidCarry = Math.min(sum.paid, sum.carryIn || 0);
+    var paidDue = Math.max(0, sum.paid - paidCarry);
+    var alloc = {
+      leftCarry: C.round2(Math.max(0, (sum.carryIn || 0) - paidCarry)),
+      leftDue: C.round2(Math.max(0, (sum.due || 0) - paidDue))
+    };
     var hasPrev = sum.carryIn > 0;
+    var zkAfter = {};
     var money = function (v) { return fmt(v) + ' ج.م'; };
 
     return '<section class="section fade-up">' +
@@ -945,12 +954,25 @@
       '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>فاضل زكاة ' + year + '</div>' +
       '<div class="ht-amt" id="zkLeft">' + fmt(sum.remaining) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
-      '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
-          '<div><span>اتدفع</span><b id="zkPaid">' + fmt(sum.paid) + '</b></div>' +
-          '<div><span>المستحقة</span><b id="zkDue">' + fmt(sum.due) + '</b></div></div>' +
-      '<div class="ht-sub" id="zkLeftLine">' + (sum.remaining > 0
-        ? 'من أصل ' + money(sum.due) + ' — لسه ما اتصرفوش'
-        : 'تمام، مفيش باقي على السنة دي') + '</div>' +
+      /* every figure says what it is: this year's zakat, the remainder carried
+         from last year, the total asked, what he paid, and what is left */
+      '<div class="zk-lines">' +
+      '<div class="zk-line"><span>زكاة هذه السنة ' + year + '</span><b id="zkDue">' + money(sum.due) + '</b></div>' +
+      (sum.carryIn > 0
+        ? '<div class="zk-line"><span>باقي من ' + (sum.carryFrom || (year - 1)) + '</span><b>' + money(sum.carryIn) + '</b></div>'
+        : '') +
+      /* the oldest debt is paid first, so each year shows what is still on it */
+      '<div class="zk-left-years">' +
+      (sum.carryIn > 0
+        ? '<div class="zk-line small"><span>فاضل من ' + (sum.carryFrom || (year - 1)) + '</span><b id="zkLeftCarry">' + money(alloc.leftCarry) + '</b></div>'
+        : '') +
+      '<div class="zk-line small"><span>فاضل من ' + year + '</span><b id="zkLeftDue">' + money(alloc.leftDue) + '</b></div>' +
+      '</div>' +
+      '<div class="zk-line total"><span>الإجمالي المطلوب</span><b id="zkTotal2">' + money(sum.total) + '</b></div>' +
+      '<div class="zk-line"><span>اتدفع</span><b id="zkPaid">' + money(sum.paid) + '</b></div>' +
+      '</div>' +
+      '<div class="ht-sub zk-owed" id="zkLeftLine">دفعت ' + fmt(sum.paid) + ' من ' + fmt(sum.total) +
+      ' — فاضل ' + fmt(sum.remaining) + '</div>' +
       '</div>' +
 
       (z.entriesReady === false ? '<div class="notice" style="margin-top:12px">الدفعات بالتفصيل (أكتر من دفعة في الشهر) محتاجة كود صغير في قاعدة البيانات: شغّل <b>zakat-entries.sql</b> مرة واحدة، وبعدها هتظهر هنا.</div>' : '') +
@@ -967,6 +989,19 @@
       '</div>' +
       '<div class="card" style="margin-top:12px">' +
       '<div class="section-title"><span>الدفعات شهر بشهر</span></div>' +
+      (function () {
+        /* running total: every payment shows what was still owed right after it */
+        var running = C.round2(sum.total);
+        var after = {};
+        sum.months.slice().sort(function (a, b) { return a.month - b.month; }).forEach(function (m) {
+          (m.lines || []).forEach(function (l) {
+            running = C.round2(running - (C.num(l.amount) || 0));
+            after[String(l.id)] = running;
+          });
+        });
+        zkAfter = after;
+        return '';
+      })() +
       sum.months.map(function (m) {
         return '<div class="zk-month">' +
           '<div class="zk-mhead"><span class="zk-m">' + C.monthName(m.month) + '</span>' +
@@ -983,6 +1018,9 @@
               '<button class="zk-del" data-action="zk-del" data-id="' + esc(l.id) + '" type="button" aria-label="امسح الدفعة">✕</button>' +
               '<span class="zk-ok" data-ok="' + esc(l.id) + '"></span>' +
               '</div>' +
+              (zkAfter[String(l.id)] !== undefined
+                ? '<div class="zk-rem" data-rem="' + esc(l.id) + '">الباقي بعد الدفعة دي: ' + fmt(zkAfter[String(l.id)]) + ' ج.م</div>'
+                : '') +
               '</div>';
           }).join('') +
           '<button class="btn ghost small block zk-addbtn" data-action="zk-add" data-month="' + m.month + '" type="button">+ ضيف دفعة</button>' +
@@ -1005,6 +1043,7 @@
   }
 
   V.home = home;
+  V.srcIcon = srcIcon;
   V.landing = landingView;
   V.notes = notesView;
   V.printBar = printBar;

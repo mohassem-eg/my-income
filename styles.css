@@ -930,3 +930,46 @@ input.ml-amt{
 .src-month{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:0 2px}
 .src-month select{background:rgba(255,255,255,.05);border:1px solid var(--line);color:inherit;
   border-radius:10px;padding:8px 10px;font:inherit;font-size:13.5px}
+
+/* ---------- sources screen: the shape he approved (cards with an edge and an icon) ---------- */
+.src-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:linear-gradient(135deg,#2b2a7a 0%,#3a3aa0 45%,#4b3fa8 100%);
+  border:1px solid rgba(140,140,255,.35);border-radius:18px;padding:16px 18px;margin-bottom:12px;
+  box-shadow:0 8px 24px rgba(20,20,80,.35)}
+.sh-lbl{color:#d9d9ff;font-size:13px;font-weight:700}
+.sh-amt{color:#fff;font-size:30px;font-weight:900;letter-spacing:-.5px;margin-top:4px}
+.sh-amt span{font-size:14px;font-weight:700;color:#cfcff5}
+.sh-coins{opacity:.95;flex:0 0 auto}
+.src-monthbar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-bottom:12px}
+.smb-btn{background:none;border:0;color:var(--text);font-size:22px;line-height:1;padding:4px 12px;cursor:pointer}
+.smb-lbl{font-weight:800;font-size:15.5px}
+.src-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.src-card2{position:relative;display:flex;flex-direction:column;gap:2px;text-align:right;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 10px 12px;
+  color:inherit;font:inherit;overflow:hidden;cursor:pointer}
+.src-card2:active{transform:scale(.99)}
+.sc2-edge{position:absolute;inset-block:0;inset-inline-start:0;width:4px}
+.sc2-head{display:flex;align-items:center;gap:8px;min-width:0}
+.sc2-ico{flex:0 0 auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center}
+.sc2-ico svg{width:22px;height:22px}
+.sc2-letter{font-weight:900;font-size:15px}
+.sc2-name{font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc2-amt{font-size:19px;font-weight:900;color:#5be3a8;margin-top:8px;letter-spacing:-.3px}
+.sc2-amt.empty{color:var(--muted)}
+.sc2-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+.sc2-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px}
+.sc2-chip{font-size:11px;font-weight:700;color:var(--muted);background:rgba(255,255,255,.06);
+  border-radius:999px;padding:3px 9px}
+.sc2-pen{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.06);color:var(--muted)}
+.sc2-pen svg{width:13px;height:13px}
+.add-src{margin-top:14px}
+
+/* zakat card: one line per figure, each one labelled */
+.zk-lines{margin-top:14px;border-top:1px solid rgba(255,255,255,.09);padding-top:10px}
+.zk-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px}
+.zk-line span{color:var(--muted)}
+.zk-line b{font-weight:800;color:var(--text)}
+.zk-line.total b{color:#fff}
+.ht-sub.zk-owed{color:#5be3a8;font-weight:800;margin-top:8px}
