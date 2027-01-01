@@ -2337,6 +2337,108 @@
 
   function fmtPlain(n) { return C.formatEGP(n); }
 
+  /* ------------------------------------------------------------------ drill-down
+     Every year figure opens the rows behind it: the months that carry a number,
+     then the rows inside the month with the source, the date and the amount. */
+  function yearRows(kind, year) {
+    var rows = [];
+    if (kind === 'expenses') {
+      var byMonth = {};
+      ((S.expItems && S.expItems.items) || []).forEach(function (r) {
+        if (+r.year !== +year) return;
+        var a = C.parseAmount(r.amount) || 0;
+        if (!a) return;
+        byMonth[+r.month] = C.round2((byMonth[+r.month] || 0) + a);
+      });
+      Object.keys(byMonth).sort(function (a, b) { return a - b; }).forEach(function (m) {
+        rows.push({ month: +m, total: byMonth[m] });
+      });
+    } else {
+      C.monthlyTotals(S.entries, year).forEach(function (m) {
+        if (m.total === null) return;
+        rows.push({ month: m.month, total: m.total, count: m.count });
+      });
+    }
+    return rows;
+  }
+
+  function monthRows(kind, year, month) {
+    var rows = [];
+    if (kind === 'expenses') {
+      ((S.expItems && S.expItems.items) || []).forEach(function (r) {
+        if (+r.year !== +year || +r.month !== +month) return;
+        var a = C.parseAmount(r.amount) || 0;
+        if (!a) return;
+        rows.push({ label: r.label || 'بند أساسي', amount: a });
+      });
+    } else {
+      S.entries.filter(function (e) { return C.yearOf(e) === +year && C.monthOf(e) === +month; })
+        .sort(function (a, b) { return String(C.dateOf(a)).localeCompare(String(C.dateOf(b))); })
+        .forEach(function (e) {
+          var src = (S.sources || []).filter(function (s) { return String(s.id) === String(e.source_id); })[0];
+          rows.push({
+            label: src ? C.displayName(src.name) : 'مصدر محذوف',
+            amount: C.num(e.amount), date: C.dateOf(e) || '', id: e.id, orphan: !src
+          });
+        });
+    }
+    return rows;
+  }
+
+  function yearDrillSheet(kind) {
+    var year = S.expYear || new Date().getFullYear();
+    if (kind === 'orphans') {
+      var orph = S.entries.filter(function (e) {
+        return !(S.sources || []).some(function (s) { return String(s.id) === String(e.source_id); });
+      }).sort(function (a, b) { return String(C.dateOf(a)).localeCompare(String(C.dateOf(b))); });
+      var tot = C.round2(orph.reduce(function (a, e) { return a + C.num(e.amount); }, 0));
+      var oh = orph.length
+        ? '<div class="notice">المبالغ دي اتسجلت على مصادر اتمسحت، وعشان كده مفيش مصدر بيعرضها، لكنها لسه داخلة في إجمالي دخل السنة. امسحها من هنا وهيخرج من الإجمالي.</div>' +
+          '<div class="kv total"><span>الإجمالي</span><span>' + U.fmt(tot) + ' ج.م</span></div>' +
+          orph.map(function (e) {
+            return '<div class="drill-row"><span class="drill-l">مصدر محذوف <i>' + U.esc(C.dateOf(e) || '') + '</i></span>' +
+              '<b>' + U.fmt(C.num(e.amount)) + ' ج.م</b>' +
+              '<button class="drill-x" type="button" data-action="del-entry" data-id="' + U.esc(e.id) + '" aria-label="امسح المبلغ">✕</button></div>';
+          }).join('')
+        : '<div class="notice">مفيش أي مبالغ على مصادر متمسحة.</div>';
+      U.openSheet('مبالغ على مصادر اتمسحت', oh + '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+      return;
+    }
+    var rows = yearRows(kind, year);
+    var total = C.round2(rows.reduce(function (a, r) { return a + r.total; }, 0));
+    var label = kind === 'expenses' ? 'مصاريف السنة ' : 'دخل السنة ';
+    var html = '<div class="notice">' + (rows.length
+      ? 'الشهور اللي فيها أرقام بس — <b>' + rows.length + '</b> شهر. دوس على أي شهر تشوف بنوده.' 
+      : 'مفيش أي أرقام للسنة دي لسه.') + '</div>';
+    if (rows.length) {
+      html += '<div class="kv total"><span>إجمالي ' + label + year + '</span><span>' + U.fmt(total) + ' ج.م</span></div>';
+      html += rows.map(function (r) {
+        return '<button class="drill-row" type="button" data-action="drill-month" data-kind="' + U.esc(kind) +
+          '" data-year="' + year + '" data-month="' + r.month + '">' +
+          '<span class="drill-l">' + C.monthName(r.month) + (r.count ? ' <i>(' + r.count + ')</i>' : '') + '</span>' +
+          '<b>' + U.fmt(r.total) + ' ج.م</b></button>';
+      }).join('');
+    }
+    U.openSheet(label + year, html + '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+  }
+
+  function monthDrillSheet(kind, year, month) {
+    var rows = monthRows(kind, year, month);
+    var total = C.round2(rows.reduce(function (a, r) { return a + r.amount; }, 0));
+    var html = rows.length
+      ? '<div class="kv total"><span>إجمالي الشهر</span><span>' + U.fmt(total) + ' ج.م</span></div>' +
+        rows.map(function (r) {
+          return '<div class="drill-row"><span class="drill-l">' + U.esc(r.label) +
+            (r.date ? ' <i>' + U.esc(r.date) + '</i>' : '') + '</span>' +
+            '<b>' + U.fmt(r.amount) + ' ج.م</b>' +
+            (r.orphan ? '<button class="drill-x" type="button" data-action="del-entry" data-id="' + U.esc(r.id) +
+              '" aria-label="امسح المبلغ">✕</button>' : '') + '</div>';
+        }).join('')
+      : '<div class="notice">مفيش أي بند في الشهر ده.</div>';
+    U.openSheet((kind === 'expenses' ? 'مصاريف ' : 'دخل ') + C.monthName(month) + ' ' + year, html +
+      '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
+  }
+
   function deleteEntry(id) {
     /* no internet guard: his data lives on the phone, and a delete that only
        works online would leave him stuck with a wrong amount */
@@ -2765,6 +2867,8 @@
       }
       case 'edit-entry': openEntry({ id: d.id }); break;
       case 'del-entry': confirmDeleteEntry(d.id); break;
+      case 'year-drill': yearDrillSheet(d.kind); break;
+      case 'drill-month': monthDrillSheet(d.kind, +d.year, +d.month); break;
       case 'confirm-del-entry': deleteEntry(d.id); break;
       case 'cancel-entry': S.draft = null; S.view = 'month'; render(); break;
       case 'keep-open': {
@@ -2920,11 +3024,19 @@
         break;
       }
       case 'confirm-del-source': {
-        DB.deleteSource(d.id).then(function () {
-          S.sources = S.sources.filter(function (s) { return String(s.id) !== String(d.id); });
-          S.details = S.details.filter(function (x) { return String(x.source_id) !== String(d.id); });
-          saveCache(); U.closeSheet(); U.toast('اتحذف', 'good'); render();
-        }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
+        /* the amounts go with the source. Leaving them behind kept them in the
+           year total where no source card could ever show them. */
+        var doomed = S.entries.filter(function (e) { return String(e.source_id) === String(d.id); });
+        Promise.all(doomed.map(function (e) { return DB.deleteEntry(e.id).catch(function () { }); }))
+          .then(function () { return DB.deleteSource(d.id); })
+          .then(function () {
+            var gone = {};
+            doomed.forEach(function (e) { gone[String(e.id)] = true; });
+            S.entries = S.entries.filter(function (e) { return !gone[String(e.id)]; });
+            S.sources = S.sources.filter(function (s) { return String(s.id) !== String(d.id); });
+            S.details = S.details.filter(function (x) { return String(x.source_id) !== String(d.id); });
+            saveCache(); U.closeSheet(); U.toast('اتحذف', 'good'); render();
+          }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
         break;
       }
       case 'export-scope': S.exportScope = d.scope; render(); break;

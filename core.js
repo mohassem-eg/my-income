@@ -671,10 +671,10 @@
         var blanks = (extra[l.key] || 0) + (mine.length ? 0 : 1);
         for (var j = 0; j < blanks; j++) {
           var bid = l.key + '#n' + j;
+          /* A value that only repeats because the source is pinned is shown, never
+             saved: it must not become an income row he did not type. Only a box he
+             actually typed into is written. */
           var raw2 = vals[bid];
-          if (raw2 === undefined && j === 0 && l.carried && l.amount !== null && l.amount !== undefined) {
-            raw2 = String(l.amount);
-          }
           if (raw2 === undefined || String(raw2).trim() === '') continue;
           var v2 = parseAmount(raw2);
           if (v2 === null) continue;

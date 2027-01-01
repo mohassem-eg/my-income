@@ -857,6 +857,12 @@
     /* income side, read only */
     var monthIncome = C.monthSummary(S.entries, S.expenses, year, month);
     var yearIncome = C.yearSummary(S.entries, S.expenses, year);
+    /* amounts whose source was deleted: they still sit in the year total, so the
+       screen has to show them by name and let him clear them */
+    var orphans = (S.entries || []).filter(function (e) {
+      return !(S.sources || []).some(function (s) { return String(s.id) === String(e.source_id); });
+    });
+    var orphanTotal = C.round2(orphans.reduce(function (a, e) { return a + C.num(e.amount); }, 0));
     var yearExpenses = 0;
     st.items.forEach(function (r) { if (+r.year === year) yearExpenses += (C.parseAmount(r.amount) || 0); });
     var monthHasFigures = (board.lines || []).some(function (l) { return l.amount !== null && l.amount !== undefined; });
@@ -940,9 +946,18 @@
       '<div class="kv"><span>إجمالي مصاريف الشهر</span><span>' + (monthHasFigures ? fmt(C.round2(board.total)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
       '<div class="divider"></div>' +
       '<div class="section-title"><span>السنة ' + year + '</span></div>' +
-      '<div class="kv"><span>دخل السنة</span><span>' + (yearIncome.income === null ? 'لا توجد بيانات' : fmt(yearIncome.income) + ' ج.م') + '</span></div>' +
-      '<div class="kv"><span>مصاريف السنة</span><span>' + (yearHasFigures ? fmt(C.round2(yearExpenses)) + ' ج.م' : 'لا توجد بيانات') + '</span></div>' +
+      '<button class="kv tap" type="button" data-action="year-drill" data-kind="income">' +
+      '<span>دخل السنة</span><span>' + (yearIncome.income === null ? 'لا توجد بيانات' : fmt(yearIncome.income) + ' ج.م') +
+      ' <i class="kv-arrow">‹</i></span></button>' +
+      '<button class="kv tap" type="button" data-action="year-drill" data-kind="expenses">' +
+      '<span>مصاريف السنة</span><span>' + (yearHasFigures ? fmt(C.round2(yearExpenses)) + ' ج.م' : 'لا توجد بيانات') +
+      ' <i class="kv-arrow">‹</i></span></button>' +
       '<div class="kv total"><span>اللي حوشته في السنة</span><span>' + (savedYear === null ? 'لا توجد بيانات' : fmt(savedYear) + ' ج.م') + '</span></div>' +
+      (orphans.length
+        ? '<button class="kv tap orphan" type="button" data-action="year-drill" data-kind="orphans">' +
+          '<span>مبالغ على مصادر اتمسحت</span><span>' + orphans.length + ' مبلغ · ' + fmt(orphanTotal) + ' ج.م' +
+          ' <i class="kv-arrow">‹</i></span></button>'
+        : '') +
       '</div></section>';
   }
 
