@@ -973,3 +973,13 @@ input.ml-amt{
 .zk-line b{font-weight:800;color:var(--text)}
 .zk-line.total b{color:#fff}
 .ht-sub.zk-owed{color:#5be3a8;font-weight:800;margin-top:8px}
+
+/* account and sync state, one line at the top of the home screen */
+.statusbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;
+  padding:8px 12px;margin-bottom:10px;font-size:12.5px;color:var(--muted)}
+.sb-dot{width:8px;height:8px;border-radius:50%;background:#5be3a8;flex:0 0 auto}
+.statusbar.warn .sb-dot{background:#f5c451}
+.sb-txt{color:var(--text);font-weight:700}
+.sb-sep{opacity:.5}
+.sb-sync{color:var(--muted)}

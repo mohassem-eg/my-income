@@ -772,6 +772,20 @@
     }).catch(function () {});
   }
 
+  /* One write after he stops typing, and none for a value that is not a number. */
+  var debouncedZakatSave = U.debounce(function () {
+    try {
+      var baseEl = document.getElementById('zkBase');
+      var rateEl = document.getElementById('zkRate');
+      var carryEl = document.getElementById('zkCarry');
+      var baseOk = baseEl && (String(baseEl.value).trim() === '' || C.parseAmount(baseEl.value) !== null);
+      var rateOk = rateEl && (String(rateEl.value).trim() === '' || C.parseAmount(rateEl.value) !== null);
+      var carryOk = !carryEl || String(carryEl.value).trim() === '' || C.parseAmount(carryEl.value) !== null;
+      if (!baseOk || !rateOk || !carryOk) return;
+      zakatSaveYear({ silent: true });
+    } catch (e) { }
+  }, 900);
+
   function zakatRefreshTotals() {
     if (!S.zakat) return;
     var base = C.parseAmount((document.getElementById('zkBase') || {}).value) || 0;
@@ -779,9 +793,10 @@
     var entries = zakatEntries().filter(function (r) { return +r.year === +S.zakatYear; });
     var sum = C.zakatSummary(S.zakat.years || [], S.zakat.payments || [], S.zakatYear,
       S.zakat.entriesReady === false ? null : entries);
+    var months = sum && sum.months ? sum.months : [];
     document.querySelectorAll('.zk-msub').forEach(function (el) {
       var m = +el.getAttribute('data-sub');
-      var sub = sum.months.filter(function (x) { return x.month === m; })[0];
+      var sub = months.filter(function (x) { return x.month === m; })[0];
       var v = sub ? sub.subtotal : 0;
       el.textContent = v ? (U.fmt(v) + ' ج.م') : '—';
     });
@@ -3247,8 +3262,10 @@
     if (el.getAttribute && el.getAttribute('data-input') === 'report-year') { S.year = +el.value; render(); return; }
     if (el.classList && el.classList.contains('ex-amt')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
     if (el.classList && el.classList.contains('ex-name')) { saveExpenseSlot(el.getAttribute('data-slot')); return; }
-    if (el.id === 'zkBase' || el.id === 'zkRate') { zakatSaveYear(); return; }
-    if (el.id === 'zkCarry') { zakatSaveYear(); return; }
+    /* Typing a percentage used to fire a write on every change, and an empty or
+       half-typed value was written as 0. The write now waits until he stops and
+       only goes when the value is a real number. */
+    if (el.id === 'zkBase' || el.id === 'zkRate' || el.id === 'zkCarry') { debouncedZakatSave(); return; }
     if (el.classList && el.classList.contains('zk-amt')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
     if (el.classList && el.classList.contains('zk-payee')) { zakatSaveEntry(el.getAttribute('data-id')); return; }
     if (el.id === 'importFile') {

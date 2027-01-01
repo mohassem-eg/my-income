@@ -534,7 +534,28 @@
       { view: 'settings', cls: 't-slate', label: 'الإعدادات', value: '', sub: 'الحساب والتحديث',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21"/>' }
     ];
+    /* the account and the sync state, in one line, at the very top: what he is
+       connected to and whether the last read worked, without opening anything */
+    var who = (S.user && S.user.email) ? S.user.email : '';
+    var lastSync = '';
+    try {
+      if (S.refresh && S.refresh.at) lastSync = U.ago(S.refresh.at);
+    } catch (e) { }
+    var syncOk = !!(S.refresh && S.refresh.ok);
+    if (S.localOnly) who = 'مفيش حساب متصل';
+    var syncText = S.localOnly
+      ? ('البيانات محفوظة على الجهاز' + (lastSync ? ' · آخر تحديث ' + lastSync : ''))
+      : (S.status === 'loading' ? 'بيزامن…'
+        : (syncOk ? 'متزامن' + (lastSync ? ' · آخر مرة ' + lastSync : '')
+          : (S.errorText ? 'المزامنة مش شغالة — البيانات على الجهاز' : 'متصل')));
+    var statusBar = '<div class="statusbar ' + (syncOk || S.localOnly ? 'ok' : 'warn') + '">' +
+      '<span class="sb-dot"></span>' +
+      '<span class="sb-txt">' + esc(who || 'مفيش حساب متصل') + '</span>' +
+      '<span class="sb-sep">·</span>' +
+      '<span class="sb-sync">' + esc(syncText) + '</span>' +
+      '</div>';
     return '<section class="section fade-up landing">' +
+      statusBar +
       '<div class="land-hero">' + sunSvg(58) +
       '<div class="lh-text"><b>نظرة عامة</b><span>كل حاجة في صفحة واحدة — دوس على أي صندوق</span></div></div>' +
       '<div class="land-grid">' +
