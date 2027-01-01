@@ -148,7 +148,13 @@
       /* One row per source, and nothing else on it: the name, the month's figure
          and how much of the month it is. The amounts themselves are typed inside
          the source's own screen, so there is nothing to save on this one. */
-      return '<button class="src-card2" data-action="src-open" data-id="' + esc(s.id) + '" type="button">' +
+      /* The card is a div, not a button: a delete button inside a button is not
+         valid and swallows its own tap. The trash sits next to the pencil, where
+         he looked for it. */
+      var trashSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+      return '<div class="src-card2" data-action="src-open" data-id="' + esc(s.id) + '" role="button" tabindex="0">' +
         '<span class="sc2-edge" style="background:' + esc(s.color) + '"></span>' +
         '<span class="sc2-head">' +
         '<span class="sc2-ico" style="color:' + esc(s.color) + '">' + (V.srcIcon ? V.srcIcon(s.name) : '') + '</span>' +
@@ -157,9 +163,11 @@
         '<span class="sc2-sub">' + C.monthName(mm) + '</span>' +
         '<span class="sc2-foot">' +
         '<span class="sc2-chip">تفاصيل (' + mineMonth.length + ')</span>' +
+        '<span class="sc2-acts">' +
         '<span class="sc2-pen" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>' +
-        '</span>' +
-        '</button>';
+        '<button class="sc2-del" data-action="del-source" data-id="' + esc(s.id) + '" type="button" aria-label="حذف المصدر">' + trashSvg + '</button>' +
+        '</span></span>' +
+        '</div>';
     }).join('');
 
     var years = C.yearOptions(S.entries, my);
@@ -586,8 +594,7 @@
       (dayRows || '<div class="empty-day">لسه مفيش مبالغ في ' + C.monthName(mm) + '. اكتب أول مبلغ فوق.</div>') +
       '</div>' +
 
-      (s.is_default ? '' :
-        '<button class="btn ghost block" data-action="del-source" data-id="' + esc(s.id) + '" type="button" style="margin-top:14px">حذف المصدر</button>') +
+      '<button class="btn danger block" data-action="del-source" data-id="' + esc(s.id) + '" type="button" style="margin-top:14px">حذف المصدر</button>' +
       (mine.length > dayKeys.length ? '<div class="tiny muted" style="margin-top:10px;text-align:center">فيه مبالغ لـ ' + esc(C.displayName(s.name)) +
         ' في شهور تانية — كلها محفوظة وبتظهر في شهرها.</div>' : '') +
       '</section>';

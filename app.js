@@ -2379,12 +2379,22 @@
   function deleteSource(id) {
     var s = S.sources.filter(function (x) { return String(x.id) === String(id); })[0];
     if (!s) return;
-    if (s.is_default) { U.toast('المصادر الستة الأساسية مش بتتمسح.', 'bad'); return; }
+    /* The six he named stay protected: they are the list he agreed on, and a
+       deleted one would leave him with a source list that no longer matches it.
+       The control is still there and says why, in a sheet, not a toast. */
+    if (s.is_default) {
+      U.openSheet('المصادر الستة الأساسية',
+        '<div class="notice">«' + U.esc(s.name) + '» واحد من الستة اللي إنت سميتهم، ومش بيتمسح. ' +
+        'تقدر تغيّر اسمه أو لونه من جوه المصدر، أو تضيف مصادر تانية وتشيلها زي ما تحب.</div>' +
+        '<button class="btn block" data-action="close-sheet" type="button">تمام</button>');
+      return;
+    }
     var mine = S.entries.filter(function (e) { return String(e.source_id) === String(id); });
     var others = C.sortSources(S.sources).filter(function (x) { return String(x.id) !== String(id); });
     if (!mine.length) {
       U.openSheet('حذف مصدر',
-        '<div class="notice">هتحذف «' + U.esc(s.name) + '». مفيش أي مبلغ عليه، فمش هيأثر على أي سجل.</div>' +
+        '<div class="notice">هتحذف «' + U.esc(s.name) + '». مفيش أي مبلغ عليه، فمش هيأثر على أي سجل.' +
+        '</div>' +
         '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
         '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
       return;
@@ -2395,15 +2405,16 @@
     mine.forEach(function (e) { total += C.num(e.amount) || 0; });
     U.openSheet('حذف مصدر عليه مبالغ',
       '<div class="notice">«' + U.esc(s.name) + '» عليه <b>' + mine.length + '</b> مبلغ بإجمالي <b>' +
-      fmt(C.round2(total)) + ' ج.م</b>. لو مسحت المصدر، المبالغ دي هتتمسح معاه.</div>' +
+      U.fmt(C.round2(total)) + ' ج.م</b>. لو مسحت المصدر، المبالغ دي هتتمسح معاه.' +
+      '</div>' +
       (others.length
         ? '<div class="field" style="margin-top:10px"><label for="moveTo">انقلهم لمصدر تاني الأول</label>' +
           '<select id="moveTo" data-input="move-to">' + others.map(function (o) {
-            return '<option value="' + esc(o.id) + '">' + esc(C.displayName(o.name)) + '</option>';
+            return '<option value="' + U.esc(o.id) + '">' + U.esc(C.displayName(o.name)) + '</option>';
           }).join('') + '</select></div>' +
-          '<button class="btn primary block" data-action="move-source-rows" data-id="' + esc(id) + '" type="button">انقل المبالغ وبعدين امسح المصدر</button>'
+          '<button class="btn primary block" data-action="move-source-rows" data-id="' + U.esc(id) + '" type="button">انقل المبالغ وبعدين امسح المصدر</button>'
         : '') +
-      '<button class="btn danger block" data-action="confirm-del-source" data-id="' + esc(id) + '" type="button" style="margin-top:10px">امسح المصدر ومبالغه (' + mine.length + ')</button>' +
+      '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button" style="margin-top:10px">امسح المصدر ومبالغه (' + mine.length + ')</button>' +
       '<button class="btn ghost block" data-action="close-sheet" type="button" style="margin-top:8px">إلغاء</button>');
   }
 
