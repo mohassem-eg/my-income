@@ -726,6 +726,8 @@ input.ml-amt{
 .mrow-sym{font-size:12.5px}
 .mrow-amt{font-size:15px;color:var(--yellow);font-weight:900}
 .mrow-chev{color:var(--muted)}
+.mrow.static{cursor:default}
+.mrow.static .mrow-amt{margin-inline-start:auto}
 
 /* ---------- add button ---------- */
 .add-month{

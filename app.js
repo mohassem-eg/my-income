@@ -2365,11 +2365,18 @@
   function monthRows(kind, year, month) {
     var rows = [];
     if (kind === 'expenses') {
+      /* the fixed lines carry their name on the board, not on the row */
+      var nameOf = {};
+      try {
+        (C.expenseBoard((S.expItems && S.expItems.items) || [], year, month).lines || []).forEach(function (l) {
+          if (l && l.slot) nameOf[String(l.slot)] = l.label;
+        });
+      } catch (e) { }
       ((S.expItems && S.expItems.items) || []).forEach(function (r) {
         if (+r.year !== +year || +r.month !== +month) return;
         var a = C.parseAmount(r.amount) || 0;
         if (!a) return;
-        rows.push({ label: r.label || 'بند أساسي', amount: a });
+        rows.push({ label: (r.label && r.label.trim()) || nameOf[String(r.slot)] || 'بند', amount: a });
       });
     } else {
       S.entries.filter(function (e) { return C.yearOf(e) === +year && C.monthOf(e) === +month; })
@@ -2407,34 +2414,55 @@
     var rows = yearRows(kind, year);
     var total = C.round2(rows.reduce(function (a, r) { return a + r.total; }, 0));
     var label = kind === 'expenses' ? 'مصاريف السنة ' : 'دخل السنة ';
-    var html = '<div class="notice">' + (rows.length
-      ? 'الشهور اللي فيها أرقام بس — <b>' + rows.length + '</b> شهر. دوس على أي شهر تشوف بنوده.' 
-      : 'مفيش أي أرقام للسنة دي لسه.') + '</div>';
-    if (rows.length) {
-      html += '<div class="kv total"><span>إجمالي ' + label + year + '</span><span>' + U.fmt(total) + ' ج.م</span></div>';
-      html += rows.map(function (r) {
-        return '<button class="drill-row" type="button" data-action="drill-month" data-kind="' + U.esc(kind) +
-          '" data-year="' + year + '" data-month="' + r.month + '">' +
-          '<span class="drill-l">' + C.monthName(r.month) + (r.count ? ' <i>(' + r.count + ')</i>' : '') + '</span>' +
-          '<b>' + U.fmt(r.total) + ' ج.م</b></button>';
-      }).join('');
-    }
+    /* the same shape as the income screen: a stacked list of months, each one
+       opening onto the sources (or the expense lines) that make it up */
+    var list = rows.length ? rows.map(function (r) {
+      return '<button type="button" class="mrow" data-action="drill-month" data-kind="' + U.esc(kind) +
+        '" data-year="' + year + '" data-month="' + r.month + '">' +
+        '<span class="mrow-ico">' + '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>' + '</span>' +
+        '<span class="mrow-main"><b>' + C.monthName(r.month) + ' ' + year + '</b>' +
+        (r.count ? '<span class="mrow-sym">' + r.count + ' سجل</span>' : '') + '</span>' +
+        '<span class="mrow-amt">' + U.fmt(r.total) + '</span>' +
+        '<svg class="mrow-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>' +
+        '</button>';
+    }).join('') : '<div class="empty" style="padding:18px"><p>مفيش أي أرقام للسنة دي لسه.</p></div>';
+    var html = '<div class="kv total"><span>إجمالي ' + label + year + '</span><span>' +
+      (rows.length ? U.fmt(total) + ' ج.م' : '—') + '</span></div>' +
+      '<div class="mlist" style="margin-top:10px">' + list + '</div>' +
+      '<div class="small muted" style="margin-top:10px">دوس على أي شهر تشوف ' + (kind === 'expenses' ? 'بنود الشهر' : 'مصادر الشهر') + '.</div>';
     U.openSheet(label + year, html + '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
   }
 
   function monthDrillSheet(kind, year, month) {
     var rows = monthRows(kind, year, month);
     var total = C.round2(rows.reduce(function (a, r) { return a + r.amount; }, 0));
-    var html = rows.length
-      ? '<div class="kv total"><span>إجمالي الشهر</span><span>' + U.fmt(total) + ' ج.م</span></div>' +
-        rows.map(function (r) {
-          return '<div class="drill-row"><span class="drill-l">' + U.esc(r.label) +
-            (r.date ? ' <i>' + U.esc(r.date) + '</i>' : '') + '</span>' +
-            '<b>' + U.fmt(r.amount) + ' ج.م</b>' +
-            (r.orphan ? '<button class="drill-x" type="button" data-action="del-entry" data-id="' + U.esc(r.id) +
-              '" aria-label="امسح المبلغ">✕</button>' : '') + '</div>';
-        }).join('')
-      : '<div class="notice">مفيش أي بند في الشهر ده.</div>';
+    var body = '';
+    if (!rows.length) {
+      body = '<div class="notice">مفيش أي بند في الشهر ده.</div>';
+    } else if (kind === 'expenses') {
+      body = rows.map(function (r) {
+        return '<div class="mrow static"><span class="mrow-main"><b>' + U.esc(r.label) + '</b></span>' +
+          '<span class="mrow-amt">' + U.fmt(r.amount) + '</span></div>';
+      }).join('');
+    } else {
+      /* one row per source, with the number of amounts behind it */
+      var order = [], groups = {};
+      rows.forEach(function (r) {
+        if (r.orphan) { order.push({ key: 'orphan:' + r.id, label: 'مصدر محذوف', date: r.date, amount: r.amount, id: r.id, orphan: true }); return; }
+        if (!groups[r.label]) { groups[r.label] = { key: r.label, label: r.label, amount: 0, count: 0 }; order.push(groups[r.label]); }
+        groups[r.label].amount = C.round2(groups[r.label].amount + r.amount);
+        groups[r.label].count++;
+      });
+      body = order.map(function (g) {
+        return '<div class="mrow static"><span class="mrow-main"><b>' + U.esc(g.label) + '</b>' +
+          '<span class="mrow-sym">' + (g.orphan ? U.esc(g.date || '') : g.count + ' مبلغ') + '</span></span>' +
+          '<span class="mrow-amt">' + U.fmt(g.amount) + '</span>' +
+          (g.orphan ? '<button class="drill-x" type="button" data-action="del-entry" data-id="' + U.esc(g.id) + '" aria-label="امسح المبلغ">✕</button>' : '') +
+          '</div>';
+      }).join('');
+    }
+    var html = '<div class="kv total"><span>إجمالي الشهر</span><span>' + U.fmt(total) + ' ج.م</span></div>' +
+      '<div class="mlist" style="margin-top:10px">' + body + '</div>';
     U.openSheet((kind === 'expenses' ? 'مصاريف ' : 'دخل ') + C.monthName(month) + ' ' + year, html +
       '<button class="btn ghost block" data-action="close-sheet" type="button">تمام</button>');
   }
