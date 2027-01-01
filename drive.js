@@ -767,7 +767,11 @@ var Drive = (function () {
           head = '<div class="kv" style="margin-bottom:8px"><span>الإصدار اللي قفل</span><span>' +
             U.esc(m[1]) + ' (' + U.esc(m[2]) + ')</span></div>';
         }
+        var nowBuild = '';
+        try { nowBuild = window.appBuildLabel ? String(window.appBuildLabel()) : ''; } catch (e) { }
         U.openSheet('آخر مرة التطبيق قفل',
+          (nowBuild ? '<div class="kv" style="margin-bottom:8px"><span>إنت على النسخة</span><span dir="ltr">' +
+            U.esc(nowBuild) + '</span></div>' : '') +
           head + '<div style="line-height:1.85">التطبيق قفل آخر مرة وهو بيكلم جوجل. ده اللي حصل، ومحتاجينه عشان يتصلح:</div>' +
           '<div class="tiny" dir="ltr" style="margin-top:10px;white-space:pre-wrap;text-align:start;line-height:1.5;max-height:240px;overflow:auto">' +
           U.esc(txt.slice(0, 1200)) + '</div>' +

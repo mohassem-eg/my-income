@@ -209,6 +209,10 @@
     var html = '';
     var signedIn = !!S.user;
 
+    /* Nothing is allowed to leave the screen blank: a view that throws falls back
+       to the home screen, and only a home screen that also throws shows a card
+       that says what happened. His data is never touched here. */
+    try {
     if (S.status === 'setup') {
       html = V.setup();
       tabs.hidden = true;
@@ -258,10 +262,29 @@
       }
     }
 
+    } catch (err) {
+      noteViewError(err);
+      if (S.view !== 'landing') {
+        S.view = 'landing';
+        try {
+          html = V.landing(S);
+          tabs.hidden = false;
+          topbarActions.innerHTML = '';
+        } catch (e2) {
+          noteViewError(e2);
+          html = viewErrorView(e2);
+        }
+      } else {
+        html = viewErrorView(err);
+      }
+    }
+
     view.innerHTML = html;
-    renderBanners();
-    updateTabs();
-    U.runCountUps(view);
+    try {
+      renderBanners();
+      updateTabs();
+      U.runCountUps(view);
+    } catch (e3) { noteViewError(e3); }
     if (S.focusId) {
       var el = document.getElementById(S.focusId);
       if (el) {
@@ -280,6 +303,43 @@
     if (!chip) return;
     try { chip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
   }
+
+  /* The screen that replaces a blank one. Short, in his words, and it says the one
+     thing that matters: nothing was deleted. */
+  function viewErrorView(err) {
+    var msg = String((err && err.message) || err || '');
+    return '<section class="section"><div class="card">' +
+      '<div class="empty">' + V.sun(56) + '<h3>حصل خطأ في عرض الصفحة</h3>' +
+      '<p>بياناتك على الجهاز زي ما هي، ومفيش حاجة اتمسحت.</p></div>' +
+      '<div class="tiny muted" style="direction:ltr;text-align:left;margin:6px 0 14px;word-break:break-word">' +
+      U.esc(msg) + '</div>' +
+      '<button class="btn primary block" data-action="refresh" type="button">جرّب تاني</button>' +
+      '<button class="btn ghost block" data-action="nav" data-view="settings" type="button" style="margin-top:8px">الإعدادات</button>' +
+      '</div></section>';
+  }
+
+  /* The same record the page-error sheet reads, so this failure can be sent to me
+     instead of disappearing with the screen. */
+  function noteViewError(err) {
+    try {
+      localStorage.setItem('mi.jserr', JSON.stringify({
+        kind: 'view', msg: String((err && err.message) || err || '').slice(0, 400),
+        stack: String((err && err.stack) || '').slice(0, 1200), at: new Date().toISOString()
+      }));
+    } catch (e) { }
+  }
+
+  /* The build this phone is actually running, straight from the package. */
+  function buildLabel() {
+    try {
+      if (window.MIAndroid && window.MIAndroid.appVersion) {
+        var v = String(window.MIAndroid.appVersion() || '');
+        if (v) return v;
+      }
+    } catch (e) { }
+    return APP_VERSION;
+  }
+  try { window.appBuildLabel = buildLabel; } catch (e) { }
 
   function loadingView() {
     return '<section class="section"><div class="card"><div class="row" style="gap:10px">' +

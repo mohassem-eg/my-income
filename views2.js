@@ -370,7 +370,7 @@
       (S.updateOffer && S.updateOffer.entry
         ? '<div class="notice" style="margin-top:8px">فيه نسخة أحدث (' + esc(String(S.updateOffer.entry.version || '')) + ') على الموقع.<br><button class="btn primary block" data-action="do-update" type="button" style="margin-top:8px">نزّل وثبّت</button></div>'
         : '<div class="tiny muted" style="margin-top:6px">التحديث بيتنزّل من نفس المكان اللي كل نسخة بتحدّث منه، وبيتثبّت بمثبّت أندرويد.</div>') +
-      '<div class="kv"><span>الإصدار</span><span>' + esc(S.version || '1.0.0') + '</span></div>' +
+      '<div class="kv"><span>الإصدار</span><span dir="ltr">' + esc((window.appBuildLabel ? window.appBuildLabel() : S.version) || '1.0.0') + '</span></div>' +
       '<div class="kv"><span>العملة</span><span>جنيه مصري (EGP)</span></div>' +
       '<div class="notice" style="margin-top:10px;line-height:1.8">' +
       'الدخل بيتسجل بالتفاصيل، والمصاريف رقم شهري واحد بتكتبه بنفسك. المصاريف مش بتتخلط مع الدخل في أي إجمالي. العلامات التعبيرية على الشهور مش بتدخل في أي حساب.' +
