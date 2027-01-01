@@ -209,7 +209,9 @@
       '<button class="sl-print" data-action="print" type="button">طباعة / PDF ' + printSvg + '</button></div>' +
       '<div class="sl-month">' +
       '<button data-action="src-step" data-dir="-1" type="button" aria-label="الشهر السابق">‹</button>' +
-      '<span class="lbl">' + calSvg + ' ' + C.monthName(mm) + ' ' + my + ' ▾</span>' +
+      '<span class="lbl">' + calSvg + ' ' + C.monthName(mm) + ' ' + my +
+      (V.symsOf ? (V.symsOf(S, my, mm) ? ' <span class="mrow-sym">' + esc(V.symsOf(S, my, mm)) + '</span>' : '') : '') +
+      ' ▾</span>' +
       '<button data-action="src-step" data-dir="1" type="button" aria-label="الشهر التالي">›</button>' +
       '</div>' +
       '<div class="sl-total"><span class="sl-total-l"><span class="sl-total-lbl">إجمالي الدخل الشهري</span>' +
@@ -491,7 +493,8 @@
     var mTotal = st.months[month - 1] ? st.months[month - 1].total : null;
     var suggest = C.markSuggestion(mTotal, st.average);
 
-    return '<div class="row between"><b>' + C.monthName(month) + ' ' + year + '</b>' +
+    return '<div class="notice" style="line-height:1.8">هتحفظ على: <b>' + C.monthName(month) + ' ' + year + '</b></div>' +
+      '<div class="row between"><b>' + C.monthName(month) + ' ' + year + '</b>' +
       '<span class="small muted">' + (mTotal == null ? 'لا توجد بيانات' : fmt(mTotal) + ' ج.م') + '</span></div>' +
       (suggest ? '<div class="notice warn">دخل الشهر ده أعلى من متوسط شهورك في ' + year + '. تحب تحطله علامة؟ (اقتراح بس — مش هيتحفظ غير لما توافق)</div>' : '') +
       '<div class="field"><label>الرموز</label>' +

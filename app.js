@@ -2752,18 +2752,28 @@
     var symbols = C.normalizeSymbols(S.markDraft ? S.markDraft.symbols : currentMarkSymbols(year, month));
     var noteEl = document.getElementById('markNote');
     var note = noteEl ? noteEl.value.trim() : '';
-    if (!online()) { U.toast('محتاج إنترنت عشان تحفظ العلامات.', 'bad'); return; }
+    /* a mark is local, like every other write: it must not wait for the network,
+       and it must not fail silently because the tablet thinks it is offline */
     DB.saveMark(+year, +month, symbols, note).then(function (saved) {
-      S.marks = S.marks.filter(function (m) { return !(+m.year === +year && +m.month === +month); }).concat([saved]);
+      S.marks = S.marks.filter(function (m) { return !(+m.year === +year && +m.month === +month); })
+        .concat([saved || { year: +year, month: +month, symbols: symbols, note: note }]);
       saveCache();
       U.closeSheet();
-      U.toast(symbols.length ? 'العلامات اتحفظت' : 'العلامات اتشالت', 'good');
       render();
+      /* the target month is named back to him: a mark on the wrong month is
+         otherwise invisible until he goes looking for it */
+      U.openSheet('العلامات اتحفظت',
+        '<div class="notice good" style="line-height:1.9">' +
+        'الشهر: <b>' + U.esc(C.monthName(+month)) + ' ' + U.esc(String(+year)) + '</b>' +
+        '<div style="margin-top:6px">الرموز: ' + (symbols.length ? U.esc(symbols.join(' ')) : 'مفيش') + '</div>' +
+        (note ? '<div style="margin-top:6px">الملاحظة: ' + U.esc(note) + '</div>' : '') +
+        '<div style="margin-top:6px">هتلاقيها جنب اسم الشهر في قايمة الشهور وفي تاب الدخل.</div>' +
+        '</div>' +
+        '<button class="btn block primary" data-action="close-sheet" type="button">تمام</button>');
     }).catch(function (err) { U.toast(DB.describe(err), 'bad'); });
   }
 
   function clearMarks(year, month) {
-    if (!online()) { U.toast('محتاج إنترنت.', 'bad'); return; }
     DB.deleteMark(+year, +month).then(function () {
       S.marks = S.marks.filter(function (m) { return !(+m.year === +year && +m.month === +month); });
       saveCache(); U.closeSheet(); U.toast('اتشالت', 'good'); render();
