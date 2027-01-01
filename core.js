@@ -61,7 +61,10 @@
     });
   }
 
-  var MARK_SYMBOLS = ['☀️', '🔥', '🌻', '⭐', '🌟', '💥', '❤️', '♦️', '🍊'];
+  /* Plain glyphs, not emoji: these come from the normal text font on every
+     Android device, so a mark can never show up as an empty box. Emoji need a
+     colour font, and a missing one turns the whole row into tofu. */
+  var MARK_SYMBOLS = ['★', '☆', '●', '▲', '◆', '✓', '♥', '✱', '✚'];
 
   function pickColor(usedColors) {
     var used = {};
