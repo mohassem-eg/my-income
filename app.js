@@ -225,7 +225,7 @@
       tabs.hidden = true;
       topbarActions.innerHTML = '';
     } else {
-      tabs.hidden = false;
+      tabs.hidden = true;
       topbarActions.innerHTML =
         '<button class="icon-btn" data-action="refresh" type="button" aria-label="تحديث">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button>';
@@ -269,7 +269,7 @@
         S.view = 'landing';
         try {
           html = V.landing(S);
-          tabs.hidden = false;
+          tabs.hidden = true;
           topbarActions.innerHTML = '';
         } catch (e2) {
           noteViewError(e2);
@@ -2385,7 +2385,7 @@
        The control is still there and says why, in a sheet, not a toast. */
     if (s.is_default) {
       U.openSheet('المصادر الستة الأساسية',
-        '<div class="notice">«' + U.esc(s.name) + '» واحد من الستة اللي إنت سميتهم، ومش بيتمسح. ' +
+        '<div class="notice">«' + U.esc(C.displayName(s.name)) + '» واحد من الستة اللي إنت سميتهم، ومش بيتمسح. ' +
         'تقدر تغيّر اسمه أو لونه من جوه المصدر، أو تضيف مصادر تانية وتشيلها زي ما تحب.</div>' +
         '<button class="btn block" data-action="close-sheet" type="button">تمام</button>');
       return;
@@ -2394,7 +2394,7 @@
     var others = C.sortSources(S.sources).filter(function (x) { return String(x.id) !== String(id); });
     if (!mine.length) {
       U.openSheet('حذف مصدر',
-        '<div class="notice">هتحذف «' + U.esc(s.name) + '». مفيش أي مبلغ عليه، فمش هيأثر على أي سجل.' +
+        '<div class="notice">هتحذف «' + U.esc(C.displayName(s.name)) + '». مفيش أي مبلغ عليه، فمش هيأثر على أي سجل.' +
         '</div>' +
         '<button class="btn danger block" data-action="confirm-del-source" data-id="' + U.esc(id) + '" type="button">أيوه، احذفه</button>' +
         '<button class="btn ghost block" data-action="close-sheet" type="button">إلغاء</button>');
@@ -2405,7 +2405,7 @@
     var total = 0;
     mine.forEach(function (e) { total += C.num(e.amount) || 0; });
     U.openSheet('حذف مصدر عليه مبالغ',
-      '<div class="notice">«' + U.esc(s.name) + '» عليه <b>' + mine.length + '</b> مبلغ بإجمالي <b>' +
+      '<div class="notice">«' + U.esc(C.displayName(s.name)) + '» عليه <b>' + mine.length + '</b> مبلغ بإجمالي <b>' +
       U.fmt(C.round2(total)) + ' ج.م</b>. لو مسحت المصدر، المبالغ دي هتتمسح معاه.' +
       '</div>' +
       (others.length
