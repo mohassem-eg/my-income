@@ -552,7 +552,7 @@
       if (S.refresh && S.refresh.at) lastSync = U.ago(S.refresh.at);
     } catch (e) { }
     var syncOk = !!(S.refresh && S.refresh.ok);
-    if (S.localOnly) who = 'مفيش حساب متصل';
+    if (S.localOnly) who = '';
     var syncText = S.localOnly
       ? ('البيانات محفوظة على الجهاز' + (lastSync ? ' · آخر تحديث ' + lastSync : ''))
       : (S.status === 'loading' ? 'بيزامن…'
@@ -565,12 +565,12 @@
     var canConnect = !!(window.MIAndroid && window.MIAndroid.driveConnect) && !driveSt.connected;
     /* one truth per line: linked means the chip is gone and the line says so */
     var driveTxt = driveSt.connected
-      ? ('درايف مربوط' + (driveSt.linkedAt ? ' · ' + U.ago(driveSt.linkedAt) : '') +
+      ? ('جوجل درايف مربوط' + (driveSt.linkedAt ? ' · ' + U.ago(driveSt.linkedAt) : '') +
         (driveSt.lastAt ? ' · آخر نسخة ' + U.ago(driveSt.lastAt) : ''))
-      : 'درايف مش مربوط';
+      : 'جوجل درايف مش مربوط';
     var statusBar = '<div class="statusbar ' + (syncOk || S.localOnly ? 'ok' : 'warn') + '">' +
       '<span class="sb-dot"></span>' +
-      '<span class="sb-txt">' + esc(who || 'مفيش حساب متصل') + '</span>' +
+      '<span class="sb-txt">' + esc(who ? ('حساب التطبيق: ' + who) : 'حساب التطبيق مش متصل') + '</span>' +
       '<span class="sb-sep">·</span>' +
       '<span class="sb-sync">' + esc(syncText) + '</span>' +
       '<span class="sb-sep">·</span>' +
