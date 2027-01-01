@@ -556,11 +556,21 @@
       : (S.status === 'loading' ? 'بيزامن…'
         : (syncOk ? 'متزامن' + (lastSync ? ' · آخر مرة ' + lastSync : '')
           : (S.errorText ? 'المزامنة مش شغالة — البيانات على الجهاز' : 'متصل')));
+    /* The way to Google is a button he presses, in the status row. Nothing on
+       this screen opens a system activity by itself. */
+    var driveSt = {};
+    try { driveSt = (window.Drive && Drive.status) ? (Drive.status() || {}) : {}; } catch (e) { }
+    var canConnect = !!(window.MIAndroid && window.MIAndroid.driveConnect) && !driveSt.connected;
     var statusBar = '<div class="statusbar ' + (syncOk || S.localOnly ? 'ok' : 'warn') + '">' +
       '<span class="sb-dot"></span>' +
       '<span class="sb-txt">' + esc(who || 'مفيش حساب متصل') + '</span>' +
       '<span class="sb-sep">·</span>' +
       '<span class="sb-sync">' + esc(syncText) + '</span>' +
+      (canConnect
+        ? '<button class="sb-connect" data-action="drive-connect" type="button"' +
+          (driveSt.busy || driveSt.connecting ? ' disabled' : '') + '>' +
+          (driveSt.busy || driveSt.connecting ? 'بستنى جوجل…' : 'اربط حساب جوجل') + '</button>'
+        : '') +
       '</div>';
     return '<section class="section fade-up landing">' +
       statusBar +

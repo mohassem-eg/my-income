@@ -983,3 +983,6 @@ input.ml-amt{
 .sb-txt{color:var(--text);font-weight:700}
 .sb-sep{opacity:.5}
 .sb-sync{color:var(--muted)}
+/* the deliberate way in: he taps this, nothing opens on its own */
+.sb-connect{margin-inline-start:auto;background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.5);
+  color:#f5c451;font:inherit;font-weight:800;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer}

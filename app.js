@@ -3337,18 +3337,10 @@
   setTimeout(function () { if (window.Update) checkUpdate(false); }, 6000);
   if (window.Drive) {
     Drive.init({ backupPayload: backupPayload });
-    /* First run: one card asking for his Google account, over the data and never
-       in front of it. Skippable, and once answered it does not come back. */
-    setTimeout(function () {
-      try {
-        if (!window.Drive || !Drive.shouldPrompt || !Drive.shouldPrompt()) return;
-        if (U.sheetOpen && U.sheetOpen()) return;
-        U.openSheet('حساب جوجل',
-          '<div style="line-height:1.9">نسختك بتتحفظ لوحدها على حسابك في جوجل درايف بعد أي تعديل. بياناتك على الموبايل شغالة عادي من غير الحساب ده، وتقدر تربطه بعدين من الإعدادات.</div>' +
-          '<button class="btn block primary" data-action="drive-connect" type="button" style="margin-top:12px">اربط حساب جوجل</button>' +
-          '<button class="btn block ghost" data-action="drive-prompt-later" type="button" style="margin-top:8px">مش دلوقتي</button>');
-      } catch (e) { }
-    }, 2200);
+    /* Nothing opens Google on its own: no card over his data, no system screen
+       at launch. The account is a button he presses — in the status row on the
+       home screen, and in الإعدادات. */
+    try { if (Drive.markPrompted) Drive.markPrompted(); } catch (e) { }
     Drive.on(function () {
       if (S.view === 'settings') render();
     });
