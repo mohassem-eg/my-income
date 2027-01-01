@@ -89,7 +89,9 @@
       '<div class="hero-total fade-up">' +
       '<div class="ht-head"><span class="ht-ico">' + coinsIcon() + '</span>' +
       '<span>إجمالي دخل ' + S.year + '</span></div>' +
-      '<div class="ht-amt"><span data-countup="' + st.yearTotal + '">0</span> <span class="ht-cur">ج.م</span></div>' +
+      '<div class="ht-amt">' + (st.monthsWithData
+        ? '<span data-countup="' + st.yearTotal + '">0</span> <span class="ht-cur">ج.م</span>'
+        : '<span class="muted" style="font-size:20px">—</span> <span class="ht-cur">ج.م</span>') + '</div>' +
       '<div class="ht-stats">' +
       '<div class="ht-stat avg"><span class="hs-lbl"><span class="hs-ico">' + trendIcon('up') + '</span>متوسط الشهر</span>' +
       '<b>' + (st.average === null ? '—' : fmt(st.average)) + '</b></div>' +
@@ -212,7 +214,7 @@
       '<div class="ht-amt">' + (money.net === null ? '<span class="muted" style="font-size:20px">—</span>'
         : '<span data-countup="' + money.net + '">0</span>') + ' <span class="ht-cur">ج.م</span></div>' +
       '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
-      '<div><span>الدخل</span><b>' + fmt(total) + '</b></div>' +
+      '<div><span>الدخل</span><b>' + (list.length ? fmt(total) : '—') + '</b></div>' +
       '<div><span>المصاريف</span><b>' + (money.expense === null ? 'لا يوجد رقم' : fmt(money.expense)) + '</b></div>' +
       '</div>' +
       '</div>' +
@@ -516,16 +518,22 @@
     var zs = C.zakatSummary(z.years, z.payments, S.zakatYear || new Date().getFullYear(),
       z.entriesReady === false ? null : (z.entries || []));
     var ys = C.yearSummary(S.entries, S.expenses, S.monthView.year);
+    /* His rule: a month with no figure is "no data", not zero. A tile only shows
+       a number when there is something behind it. */
+    var incKnown = st.entryCount > 0 && st.income !== null;
+    var expKnown = !!(ex.basic && ex.basic.has) || !!(ex.other && ex.other.has);
+    var repKnown = ys.income !== null && ys.income !== undefined;
+    var zakatKnown = ((z.years || []).length + (z.entries || []).length + (z.payments || []).length) > 0;
     var tiles = [
-      { view: 'home', cls: 't-green', label: 'الدخل', value: fmt(st.income), sub: C.monthName(S.monthView.month),
+      { view: 'home', cls: 't-green', label: 'الدخل', value: incKnown ? fmt(st.income) : '—', sub: C.monthName(S.monthView.month),
         icon: '<path d="M12 3v18M17 6.5C17 4.6 14.8 3.5 12 3.5S7 4.6 7 6.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>' },
-      { view: 'zakat', cls: 't-purple', label: 'الزكاة', value: fmt(zs.remaining), sub: 'فاضل',
+      { view: 'zakat', cls: 't-purple', label: 'الزكاة', value: zakatKnown ? fmt(zs.remaining) : '—', sub: zakatKnown ? 'فاضل' : 'مفيش بيانات',
         icon: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/>' },
-      { view: 'expenses', cls: 't-pink', label: 'مصاريفي', value: fmt(ex.total), sub: C.monthName(S.monthView.month),
+      { view: 'expenses', cls: 't-pink', label: 'مصاريفي', value: expKnown ? fmt(ex.total) : '—', sub: C.monthName(S.monthView.month),
         icon: '<path d="M4 5h13a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2V5z"/><path d="M4 17h15"/>' },
       { view: 'sources', cls: 't-blue', label: 'مصادر الدخل', value: String((S.sources || []).length), sub: 'مصدر',
         icon: '<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/>' },
-      { view: 'reports', cls: 't-amber', label: 'التقارير', value: fmt(ys.income), sub: 'السنة ' + S.monthView.year,
+      { view: 'reports', cls: 't-amber', label: 'التقارير', value: repKnown ? fmt(ys.income) : '—', sub: 'السنة ' + S.monthView.year,
         icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
       { view: 'notes', cls: 't-amber', label: 'ملاحظاتي', value: String(((S.notes && S.notes.notes) || []).length), sub: 'ملاحظة',
         icon: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>' },
@@ -886,7 +894,7 @@
       '<div class="ht-amt" id="exSavedBig">' + (savedMonth === null ? '<span class="muted" style="font-size:20px">—</span>' : fmt(savedMonth)) + '</div>' +
       '<div class="ht-cur">ج.م</div>' +
       '<div class="ht-stats" style="grid-template-columns:repeat(2,1fr)">' +
-      '<div><span>إجمالي المصاريف</span><b id="exTotal">' + fmt(board.total) + '</b></div>' +
+      '<div><span>إجمالي المصاريف</span><b id="exTotal">' + (board.basic.has || board.other.has ? fmt(board.total) : '—') + '</b></div>' +
       '<div><span>دخل الشهر</span><b>' + (monthIncome.income === null ? '—' : fmt(monthIncome.income)) + '</b></div>' +
       '</div></div>' +
 
