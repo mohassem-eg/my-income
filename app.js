@@ -2869,6 +2869,9 @@
 
     switch (a) {
       case 'nav':
+        /* one tap: the sheet he tapped in closes and the screen opens behind it,
+           so he never has to hunt for the X to see what he asked for */
+        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
         flushAutosave();
         S.prev = S.view;
         S.view = d.view;
@@ -2881,7 +2884,9 @@
         break;
       case 'set-year': S.year = +d.year; S.focusId = ''; render(); break;
       case 'set-month': S.month = +d.month; S.focusId = ''; render(); break;
-      case 'open-month': S.monthView = { year: S.year, month: +d.month }; S.view = 'month'; render(); break;
+      case 'open-month':
+        try { if (U.sheetOpen && U.sheetOpen()) U.closeSheet(); } catch (e) { }
+        S.monthView = { year: S.year, month: +d.month }; S.prev = S.view; S.view = 'month'; render(); break;
       case 'new-entry': openEntry(d); break;
       case 'open-sheet': openSheetFor(d); break;
       case 'save-sheet': saveSheet(); break;
